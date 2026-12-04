@@ -1,5 +1,40 @@
 # Dollar Stablecoin and Arbitrage under Capital Controls: replication
 
+[![replicate on Windows](https://github.com/lazybuttrying/dollar-stablecoin-arbitrage-replication/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/lazybuttrying/dollar-stablecoin-arbitrage-replication/actions/workflows/windows.yml?query=branch%3Amain)
+
+## 심사위원께
+
+학위논문 「Dollar Stablecoin and Arbitrage under Capital Controls」의 회귀 결과가 논문의 코드로
+다시 계산되는지 보여 드리는 보조자료입니다. 논문의 Table 2, 4, 5, 6, 7, 9, A8, A10, A11을
+논문에 쓴 코드 그대로 다시 추정하고, 논문에 실린 표와 한 줄씩 비교합니다.
+
+**설치 없이 확인하기 (1분).** 위 배지가 `passing`이면 깨끗한 Windows 환경에서 가장 최근 실행이
+성공했다는 뜻입니다. 배지를 눌러 가장 최근 실행을 열고 `windows`, 이어서 `replicate.bat, as a
+double-click runs it` 단계를 펼치면 `same`으로 시작하는 줄 9개가 보입니다.
+
+**직접 실행하기 (Windows, 약 10분).**
+
+1. <https://www.python.org/downloads/> 에서 Python 3.13을 설치합니다. 설치 첫 화면에서
+   "Add python.exe to PATH"를 체크합니다.
+2. 이 페이지 위쪽의 초록색 `Code` 버튼에서 `Download ZIP`으로 받아 압축을 풉니다.
+3. 압축을 푼 폴더의 `replicate.bat`을 더블클릭합니다. 처음 실행하면 패키지 설치와 패널
+   다운로드(299 MB)에 몇 분이 걸립니다.
+
+macOS에서는 터미널에서 이 폴더로 이동한 뒤 다음을 실행합니다.
+
+    python3.13 -m venv .venv
+    .venv/bin/python -m pip install -r requirements.txt
+    .venv/bin/python replicate.py
+
+**성공 기준.** 마지막에 `same`으로 시작하는 줄이 9개 나오면 9개 표가 모두 논문과 글자 하나까지
+같습니다. 다른 표가 있으면 `DIFFERS`와 함께 다른 줄이 출력됩니다.
+
+그 밖의 표(3, 8, A1–A3, A5, A7, A9)와 그림은 거래소와 온체인 원자료가 필요해 다시 계산하지
+않습니다. 그 결과는 `results/`에, 만든 코드는 `analysis/`에 있습니다. Table 1, A4, A6은 직접
+작성한 표입니다.
+
+## Overview
+
 The paper's code, the panels its regressions are estimated on, and its tables and figures.
 `replicate.py` re-estimates nine of the paper's tables from those panels and checks each against
 the paper's, line by line.
