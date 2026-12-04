@@ -1,0 +1,8 @@
+# The versions the paper's tables were computed with, on Python 3.13.
+duckdb==1.5.2          # imported by core.io; replicate.py opens no database
+linearmodels==7.0
+numpy==2.4.4
+pandas==3.0.2
+pyarrow==24.0.0
+scipy==1.17.1
+statsmodels==0.14.6
