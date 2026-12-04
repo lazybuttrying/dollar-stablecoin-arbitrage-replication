@@ -235,6 +235,9 @@ def multi_level(crypto: str, months: pd.PeriodIndex, min_depth_bp: float) -> pd.
     return frame
 
 
+# A venue's own USDT wallets on one chain (fetcher's usdt_flows); its `seeds.csv` sits at `venue=<venue>/`.
+USDT_FLOWS = "onchain/flows/target=usdt"
+FLOWS = USDT_FLOWS + "/venue={venue}/chain={chain}"
 LAYOUT = "onchain/deposits/target=usdt/currency=*/venue={venue}/chain={chain}/year=*/month=*/{name}.parquet"
 
 

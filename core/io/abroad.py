@@ -10,7 +10,7 @@ address the corridor labels name as an exchange's (hot wallets and deposit addre
 entity, Tether and the Tether Treasury's addresses left out. The other `venue_usdt` rules stand: the
 venues' edges from fetcher's venue_usdt_flows, each minute put in BTC at Binance's BTC/USDT close,
 a transfer or a minute's net under MIN_USD a zero. Upbit's Tron side is its wallets' transfers
-(`upbit_usdt_flows/transfers`), its Ethereum side `upbit_usdt_eth_flows/edges`.
+(`venue=upbit/chain=tron/transfers`), its Ethereum side `venue=upbit/chain=ethereum/edges`.
 
 A venue's USDT reserve at the start of each bin, in USDT: Arkham's hot + cold level at that UTC
 midnight (`onchain._reserve_balance`) plus the venue's own wallets' net inflow since, Tether Treasury's
@@ -95,8 +95,8 @@ def net_in_binned(venue: str, freq: str) -> pd.Series:
 
 
 LABELS = "onchain/labels/corridor_address_labels.parquet"
-UPBIT_TRON = "onchain/stablecoin/upbit_usdt_flows"
-UPBIT_ETH = "onchain/stablecoin/upbit_usdt_eth_flows/edges.parquet"
+UPBIT_TRON = rawdata.FLOWS.format(venue="upbit", chain="tron")
+UPBIT_ETH = f"{rawdata.FLOWS.format(venue='upbit', chain='ethereum')}/edges.parquet"
 SELF = {"bitso": {"Bitso"}, "btcmarkets": {"BTC Markets"}, "btcturk": {"BtcTurk"}, "coinsph": {"Coins.ph"},
         "hashkey": {"HashKey Exchange"}, "max": {"MaiCoin", "MAX"}, "valr": {"VALR"}, "upbit": {"Upbit"}}
 
@@ -137,7 +137,7 @@ def _upbit_eth() -> pd.DataFrame:
 def _venue_edges(venue: str) -> pd.DataFrame:
     parts = []
     for chain in venue_usdt.VENUES[venue]:
-        path = venue_usdt.EDGES.get(chain, venue_usdt.OTHER_CHAIN).format(venue=venue, chain=chain)
+        path = venue_usdt.EDGES.format(venue=venue, chain=chain)
         e = pd.read_parquet(rawdata_root() / path, columns=["ts_utc", "counterparty", "usdt"])
         parts.append(pd.DataFrame({"ts": e["ts_utc"].dt.tz_convert(None), "counterparty": e["counterparty"],
                                    "qty": -e["usdt"], "chain": chain}))

@@ -51,9 +51,7 @@ SAMPLE = pd.period_range("2024-06", "2026-08", freq="M")
 # while its Ethereum and BNB Chain flows run on, and Arkham holds CoinDCX Tron addresses no list
 # names, so its Tron counts through January 2026.
 UNTIL = {("coindcx", "tron"): pd.Timestamp("2026-02-01", tz="UTC")}
-EDGES = {"tron": "onchain/stablecoin/{venue}_usdt_flows/edges.parquet",
-         "ethereum": "onchain/stablecoin/{venue}_usdt_eth_flows/edges.parquet"}
-OTHER_CHAIN = "onchain/stablecoin/{venue}_usdt_{chain}_flows/edges.parquet"
+EDGES = f"{rawdata.FLOWS}/edges.parquet"
 # Each venue's published USDT deposit confirmations, each a block on top of the deposit's own, as
 # `flows_binned` counts Upbit's: MAX's and HashKey's public APIs, CoinDCX's currencies API, Coins.ph's
 # support article, Bitso's and Bitkub's fee pages (read 2026-11-11), Coinbase Exchange's currencies
@@ -98,7 +96,6 @@ PUBLISHED_MEDIAN = pd.Series(CONFIRMATIONS).groupby(level=1).median()
 # within the sample (BNB Chain's from 3 to 0.45 seconds at its forks, Polygon's from 2.15 to 1.5,
 # Avalanche's from about 2 to 1), so each day's is measured on the venues' own transfers there.
 BLOCK = {"tron": FB.BLOCK["usdt"], "ethereum": FB.BLOCK["eth"], "solana": FB.BLOCK["sol"]}
-CHAIN_EDGES = "onchain/stablecoin/*_usdt_{chain}_flows/edges.parquet"
 
 
 @functools.cache
@@ -113,7 +110,7 @@ def nin_chains(venue: str) -> tuple[str, ...]:
 @functools.cache
 def _block_time(chain: str) -> pd.Series:
     """Each UTC day's time per block on `chain`, from every venue's USDT transfers there."""
-    files = sorted(rawdata_root().glob(CHAIN_EDGES.format(chain=chain)))
+    files = sorted(rawdata_root().glob(EDGES.format(venue="*", chain=chain)))
     if not files:
         raise ValueError(f"no blocks to time {chain} by")
     blocks = pd.concat([pd.read_parquet(f, columns=["block", "ts_utc"]) for f in files]).drop_duplicates("block")
@@ -187,7 +184,7 @@ def transfers(venue: str, treasury: bool = False, arrival: bool = True) -> pd.Da
         raise ValueError(f"no USDT records for {venue!r}")
     parts = []
     for chain in VENUES[venue]:
-        path = EDGES.get(chain, OTHER_CHAIN).format(venue=venue, chain=chain)
+        path = EDGES.format(venue=venue, chain=chain)
         edge = pd.read_parquet(rawdata_root() / path, columns=["txid", "ts_utc", "counterparty", "usdt"])
         if arrival:
             edge = _at_arrival(venue, chain, edge)
