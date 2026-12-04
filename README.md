@@ -1,7 +1,7 @@
 # Dollar Stablecoin and Arbitrage under Capital Controls: replication
 
 The paper's code, the panels its regressions are estimated on, and its tables and figures.
-`replicate.py` re-estimates six of the paper's tables from those panels and checks each against
+`replicate.py` re-estimates nine of the paper's tables from those panels and checks each against
 the paper's, line by line.
 
 ## Run it on Windows
@@ -11,9 +11,9 @@ the paper's, line by line.
 3. Double-click `replicate.bat`.
 
 The first run creates a local environment in `.venv`, installs `requirements.txt`, and downloads
-the gold panels (182 MB) from this repository's
-[v1.0 release](https://github.com/lazybuttrying/dollar-stablecoin-arbitrage-replication/releases/tag/v1.0).
-The tables themselves take about 15 seconds and under 1 GB of memory. A successful run ends with six
+the gold panels (299 MB) from this repository's
+[v1.1 release](https://github.com/lazybuttrying/dollar-stablecoin-arbitrage-replication/releases/tag/v1.1).
+The tables themselves take about 15 seconds and under 1 GB of memory. A successful run ends with nine
 lines starting with `same`; a table that differs prints `DIFFERS` and its differing lines, and the
 script exits with code 1.
 
@@ -32,8 +32,11 @@ On macOS or Linux, the same with `python3.13 -m venv .venv` and `.venv/bin/pytho
 | Table 2 | Order flow correlations at Upbit | `c3_border/flows/t_netside_corr_slide.tex` | `upbit_netbuy_daily` |
 | Table 4 | Lagged order flow at Upbit and the kimchi premium | `c3_border/close/t_target_legs_kimchi_regime_slide.tex` | `upbit_kimchi_10min` |
 | Table 5 | Lagged deposits into Upbit and the dollar premium | `c3_border/close/t_target_legs_dollar_regime_sd_slide.tex` | `upbit_dollar_10min` |
+| Table 6 | Lagged USDT order flow and the dollar premium | `c3_border/close/t_target_legs_dollar_netside_books_slide.tex` | `upbit_netside_10min`, `coinbase_netside_10min` |
 | Table 7 | The bitcoin and dollar premia across fiat currencies | `c3_border/close/t_dollar_share_slide.tex` | `dollar_share_10min` |
 | Table 9 | Lagged USDT deposits and the dollar premium, by exchange | `c3_border/close/t_target_legs_dollar_netside_exchange_slide.tex` | `exchange_10min` |
+| Table A8 | Lagged gross transfers and the dollar premium | `c3_border/close/t_target_legs_dollar_regime_inflow_slide.tex` | `upbit_gross_10min` |
+| Table A10 | Lagged gross transfers, by exchange | `c3_border/close/t_target_legs_dollar_netside_exchange_inflow_slide.tex` | `exchange_gross_10min` |
 | Table A11 | Upbit's regressions with the lagged premium | `c3_border/close/t_target_legs_level_slide.tex` | `upbit_kimchi_10min`, `upbit_dollar_10min` |
 
 Tables 5, 7 and 9 also read four numbers computed from the raw data, in `data/reference.json`:
@@ -42,7 +45,7 @@ exchanges by mean daily volume). `build_reference.py` computed them.
 
 ## What ships as computed
 
-The paper's other tables (3, 6, 8, A1-A3, A5, A7-A10) and its figures (`results/figures/`) need the
+The paper's other tables (3, 8, A1-A3, A5, A7, A9) and its figures (`results/figures/`) need the
 raw exchange and on-chain data, which this repository does not redistribute. Tables 1, A4 and A6
 are written by hand in the paper. Their runners are here under `analysis/`, unchanged, and run
 with that data under a `rawdata/` folder beside this one, or one named by the `KP_RAWDATA`
@@ -76,6 +79,10 @@ runner makes, and writes `manifest.json` beside them with each panel's rows, spa
 | `upbit_netbuy_daily` | daily | each crypto's daily NetBuy in BTC at Upbit, beside the kimchi premium |
 | `upbit_kimchi_10min` | 10-minute | the kimchi premium's design: its change, lags and controls, each crypto's NetBuy |
 | `upbit_dollar_10min` | 10-minute | the dollar premium's design at Upbit, each crypto's NetIn |
+| `upbit_gross_10min` | 10-minute | the same beside each crypto's deposits (In) and withdrawals (Out) |
+| `upbit_netside_10min` | 10-minute | the dollar premium's design on Upbit's USDT/KRW book, USDT's NetSell and NetIn |
+| `coinbase_netside_10min` | 10-minute | the same on Coinbase's USDT/USD book |
 | `dollar_share_10min` | 10-minute | each currency's bitcoin and dollar premia, in bp |
 | `exchange_10min` | 10-minute | each exchange's dollar premium design on its USDT NetIn |
+| `exchange_gross_10min` | 10-minute | the same beside each exchange's USDT In and Out |
 | `exchange_fx_open_10min` | 10-minute | the same, on the intervals the FX rate prints in (not used by the paper) |

@@ -9,10 +9,14 @@ the last bits from run to run.
                           at Upbit, NaN outside its book's span, beside K
   upbit_kimchi_10min      t_target_legs_kimchi_regime's design (Tables 2, 3)
   upbit_dollar_10min      t_target_legs_dollar_regime's design (Table 4)
+  upbit_gross_10min       its design beside each crypto's In and Out (its _inflow table)
+  upbit_netside_10min     t_target_legs_dollar_netside's Upbit frame (its _books table)
+  coinbase_netside_10min  the same runner's Coinbase USDT/USD frame (its _books table)
   dollar_share_10min      t_dollar_share's K and D per currency (Table 5), long: `currency` beside
                           the bin, a bin kept where either premium's books trade
   exchange_10min          t_target_legs_dollar_netside_exchange's frames (Tables 6, A4), long: `book`
                           beside the bin
+  exchange_gross_10min    the same beside each exchange's USDT In and Out (its _inflow table)
   exchange_fx_open_10min  the same on the bins USD/fiat prints in (Table A5)
 
     ./py analysis/c0_data/gold/g_panels.py [--check]
@@ -26,6 +30,7 @@ import pathlib
 import pandas as pd
 
 from analysis.c3_border.close import t_dollar_share as share
+from analysis.c3_border.close import t_target_legs_dollar_netside as netside_books
 from analysis.c3_border.close import t_target_legs_dollar_netside_exchange as exchange
 from analysis.c3_border.close import t_target_legs_dollar_regime as dollar_regime
 from analysis.c3_border.close import t_target_legs_kimchi_regime as kimchi_regime
@@ -49,19 +54,26 @@ def _share() -> pd.DataFrame:
     return pd.concat(frames).dropna(how="all", subset=["K", "D"])[["currency", "K", "D"]]
 
 
-def _exchange(fx_print: bool) -> pd.DataFrame:
-    frames = [exchange.frame(book, fx_print).assign(book=book) for book in exchange.books()]
-    long = pd.concat(frames)
+def _long(frames: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    long = pd.concat([frame.assign(book=book) for book, frame in frames.items()])
     return long[["book", *long.columns.drop("book")]]
 
 
 def panels() -> dict[str, pd.DataFrame]:
+    dollar = dollar_regime.design()
+    books = {book: exchange.frame(book) for book in exchange.books()}
     return {"upbit_netbuy_daily": _netbuy_daily(),
             "upbit_kimchi_10min": kimchi_regime.design(),
-            "upbit_dollar_10min": dollar_regime.design(),
+            "upbit_dollar_10min": dollar,
+            "upbit_gross_10min": dollar_regime.with_sides(dollar),
+            "upbit_netside_10min": netside_books.upbit(winsor=True),
+            "coinbase_netside_10min": netside_books.abroad("coinbase_usd", winsor=True),
             "dollar_share_10min": _share(),
-            "exchange_10min": _exchange(fx_print=False),
-            "exchange_fx_open_10min": _exchange(fx_print=True)}
+            "exchange_10min": _long(books),
+            "exchange_gross_10min": _long({book: exchange.with_sides(book, frame)
+                                           for book, frame in books.items()}),
+            "exchange_fx_open_10min": _long({book: exchange.frame(book, fx_print=True)
+                                             for book in books})}
 
 
 # Of each float column's largest value, not of each cell: a net (buy less sell) near zero keeps the
