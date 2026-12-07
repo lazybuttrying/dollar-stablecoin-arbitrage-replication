@@ -10,8 +10,9 @@ the last bits from run to run.
   upbit_kimchi_10min      t_target_legs_kimchi_regime's design (Table 4)
   upbit_dollar_10min      t_target_legs_dollar_regime's design (Table 5)
   upbit_gross_10min       its design beside each crypto's In and Out (Table A8)
-  dollar_share_10min      t_dollar_share's K and D per currency (Table 6), long: `currency` beside
-                          the bin, a bin kept where either premium's books trade
+  dollar_share_10min      t_dollar_share's K, D and C per currency (Table 6), long: `currency` beside
+                          the bin, a bin kept where any premium's books trade; C where the table
+                          prints it, not the dollar's or JPY's
   exchange_netbuy_10min   t_target_legs_netbuy_exchange's K frames (Table 7) beside each NetBuy
                           before clipping, raw_NBuy_<c> (Table 6's Panel B), long: `book` beside
                           the bin
@@ -52,9 +53,13 @@ def _netbuy_daily() -> pd.DataFrame:
 
 
 def _share() -> pd.DataFrame:
-    frames = [share.premia(share.books(currency, venue, source, book)).assign(currency=currency)
+    # C's bins need bitcoin's and the USDT book's prints, so every one is among books()' bins and
+    # assign() drops none.
+    frames = [share.premia(share.books(currency, venue, source, book))
+              .assign(C=share.crypto(currency, venue, source, book)
+                      if book and currency != share.HOME[0] else float("nan"), currency=currency)
               for currency, venue, source, book, *_ in share.COUNTRIES]
-    return pd.concat(frames).dropna(how="all", subset=["K", "D"])[["currency", "K", "D"]]
+    return pd.concat(frames).dropna(how="all", subset=["K", "D", "C"])[["currency", "K", "D", "C"]]
 
 
 def _netbuy() -> dict[str, pd.DataFrame]:

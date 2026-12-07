@@ -1,6 +1,6 @@
 """Re-estimates the paper's tables that the gold panels carry and compares each with the paper's.
 
-Downloads the gold panels (gold.zip on this repository's v1.2 release) into output/gold/ unless
+Downloads the gold panels (gold.zip on this repository's v1.3 release) into output/gold/ unless
 they are there, writes the tables to output/tables/ with the paper's own code, then compares every
 table with results/tables/ and exits 1 if any differs.
 
@@ -37,8 +37,8 @@ from core.stats import own_flows, pairwise
 ROOT = pathlib.Path(__file__).resolve().parent
 GOLD = ROOT / "output" / "gold"
 GOLD_URL = ("https://github.com/lazybuttrying/dollar-stablecoin-arbitrage-replication/"
-            "releases/download/v1.2/gold.zip")
-GOLD_SHA256 = "5e739f7f74ba7e958e881e7e9e3cd7e24787d6f4c3d1cc19b70185888452f7a2"
+            "releases/download/v1.3/gold.zip")
+GOLD_SHA256 = "91392846ed339d3a89d6af94e3352cfb48cd921c092acc6910c0e9ea8339d960"
 PANELS = ("upbit_netbuy_daily", "upbit_kimchi_10min", "upbit_dollar_10min", "upbit_gross_10min",
           "dollar_share_10min", "exchange_netbuy_10min", "exchange_10min", "exchange_gross_10min",
           "upbit_netside_10min", "coinbase_netside_10min")
@@ -105,12 +105,13 @@ def upbit_tables() -> list[str]:
 
 
 def share_and_netbuy(reference: dict) -> list[str]:
-    """Tables 6 and 7. Table 6's Panel A from each currency's K and D in bp, its Panel B and Table 7
+    """Tables 6 and 7. Table 6's Panel A from each currency's K, D and C in bp, its Panel B and Table 7
     from the exchanges' K frames, each NetBuy's raw value beside its leg; the capital-control
     scores from data/reference.json."""
     long = gold("dollar_share_10min")
     share.books = lambda currency, *_: long[long["currency"] == currency][["K", "D"]]
     share.premia = lambda frame: frame
+    share.crypto = lambda currency, *_: long.loc[long["currency"] == currency, "C"]
     venues = pd.DataFrame(reference["exchange_counts"]).T
     body = share.panel(share.COUNTRIES, pd.Series(reference["capital_control"]), venues)
     paper = body.drop(columns=[share.VENUES_BTC, share.VENUES_USDT]).rename(

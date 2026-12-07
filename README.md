@@ -18,7 +18,7 @@ double-click runs it` 단계를 펼치면 `same`으로 시작하는 줄 9개가 
    "Add python.exe to PATH"를 체크합니다.
 2. 이 페이지 위쪽의 초록색 `Code` 버튼에서 `Download ZIP`으로 받아 압축을 풉니다.
 3. 압축을 푼 폴더의 `replicate.bat`을 더블클릭합니다. 처음 실행하면 패키지 설치와 패널
-   다운로드(471 MB)에 몇 분이 걸립니다.
+   다운로드(482 MB)에 몇 분이 걸립니다.
 
 macOS에서는 터미널에서 이 폴더로 이동한 뒤 다음을 실행합니다.
 
@@ -46,8 +46,8 @@ the paper's, line by line.
 3. Double-click `replicate.bat`.
 
 The first run creates a local environment in `.venv`, installs `requirements.txt`, and downloads
-the gold panels (471 MB) from this repository's
-[v1.2 release](https://github.com/lazybuttrying/dollar-stablecoin-arbitrage-replication/releases/tag/v1.2).
+the gold panels (482 MB) from this repository's
+[v1.3 release](https://github.com/lazybuttrying/dollar-stablecoin-arbitrage-replication/releases/tag/v1.3).
 The tables themselves take about 15 seconds and under 1 GB of memory. A successful run ends with nine
 lines starting with `same`; a table that differs prints `DIFFERS` and its differing lines, and the
 script exits with code 1.
@@ -119,7 +119,7 @@ runner makes, and writes `manifest.json` beside them with each panel's rows, spa
 | `upbit_gross_10min` | 10-minute | the same beside each crypto's deposits (In) and withdrawals (Out) |
 | `upbit_netside_10min` | 10-minute | the dollar premium's design on Upbit's USDT/KRW book, USDT's NetSell and NetIn |
 | `coinbase_netside_10min` | 10-minute | the same on Coinbase's USDT/USD book |
-| `dollar_share_10min` | 10-minute | each currency's bitcoin and dollar premia, in bp |
+| `dollar_share_10min` | 10-minute | each currency's bitcoin, dollar and crypto premia, in bp |
 | `exchange_netbuy_10min` | 10-minute | each exchange's bitcoin premium design on its NetBuy of BTC, USDT, ETH and XRP, beside each NetBuy before clipping |
 | `exchange_10min` | 10-minute | each exchange's dollar premium design on its USDT NetIn |
 | `exchange_gross_10min` | 10-minute | the same beside each exchange's USDT In and Out |
