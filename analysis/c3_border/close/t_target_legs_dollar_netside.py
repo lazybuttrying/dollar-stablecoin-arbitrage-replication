@@ -19,7 +19,7 @@ from __future__ import annotations
 import pandas as pd
 
 from analysis.c3_border.close.t_target_legs import CONTROLS as LEGS_CONTROLS, DOLLAR, TEN, keep
-from core.io import venue_usdt
+from core.io import fiat, venue_usdt
 from core.io.fiat import BOOKS
 from core.io.rawdata import group_of
 from core.io.treasury import after_issuance
@@ -37,9 +37,10 @@ FULL_SAMPLE = (r"\makecell{(6) \\ Full sample}", (None, 0))
 LAGS = (("Full", (None, 0)), ("Lag Neg", (None, -1)), ("Lag Pos", (None, 1)))
 # The paper's table reads every bin, then the lagged change's two signs, as its Tables 4 and 5.
 BOOK_COLUMNS = tuple((rf"\makecell{{({n}) \\ {head}}}", sample) for n, (head, sample) in enumerate(LAGS, 1))
-# Every book abroad from 2024-06, as Upbit's USDT/KRW ticks begin, to Upbit's end; a book that starts
+# Every book over Upbit's sample, from the third day after its USDT/KRW listing; a book that starts
 # later or ends sooner keeps its own bins.
-FIRST, LAST = pd.Timestamp("2024-06-01"), pd.Timestamp("2026-09-01")
+FIRST, LAST = pd.Timestamp(target.TODAY[0]), pd.Timestamp("2026-09-01")
+WINDOW = (FIRST, LAST)
 NAMES = {"upbit": "Upbit", "bithumb": "Bithumb", "btcturk": "BtcTurk", "max": "MAX", "kraken": "Kraken", "coinbase": "Coinbase",
          "binance": "Binance", "indodax": "Indodax", "bitkub": "Bitkub", "coindcx": "CoinDCX",
          "btcmarkets": "BTC Markets", "foxbit": "Foxbit", "coinsph": "Coins.ph", "hashkey": "HashKey",
@@ -58,28 +59,40 @@ STATS = ((r"$D_{t}$", "Prem", 1),
          (NIN[0], NIN[1], 2))
 
 
+def traded_premium(book: str, index: pd.DatetimeIndex) -> pd.Series:
+    """The book's D in bp on `index`'s bins: each bin's last print, NaN in a bin without one rather
+    than carried forward as `bin_legs` carries the fit's level."""
+    lo, hi = (edge.tz_localize("UTC") for edge in WINDOW)
+    level = fiat.dollar_minutes(book, lo, hi).resample(TEN).last()
+    level.index = level.index.tz_convert(None)
+    return level.reindex(index)
+
+
 def upbit(winsor: bool = False) -> pd.DataFrame:
-    return bin_legs.design("D", ("usdt",), lag=1, freq=TEN, window=(pd.Timestamp(target.TODAY[0]), LAST),
-                           winsor=winsor)
+    """Upbit's design on the bins its USDT/KRW book prints in, no minute floored, as Table regime's."""
+    frame = bin_legs.design("D", ("usdt",), lag=1, freq=TEN, window=WINDOW, winsor=winsor, floored=False)
+    return frame[traded_premium("upbit", frame.index).notna()]
 
 
 def abroad(book: str, winsor: bool = False, in_usdt: bool = False) -> pd.DataFrame:
     """The book's D per 10 minutes beside its USDT NetSell, and its venue's NetIn where it reads a chain
-    (`venue_usdt.nin_chains`), a bin earlier, negated as `bin_legs.design` negates Upbit's; with
-    `winsor`, H3's winsorized legs and premium; with `in_usdt`, NetIn in USDT itself rather than BTC."""
+    (`venue_usdt.nin_chains`), a bin earlier, negated as `bin_legs.design` negates Upbit's, no minute
+    floored, on the bins the book prints in; with `winsor`, H3's winsorized legs and premium; with
+    `in_usdt`, NetIn in USDT itself rather than BTC."""
     def lagged(series: pd.Series) -> pd.Series:
-        return -(bin_legs.winsorized_leg(series, TEN, 1, (FIRST, LAST)) if winsor
+        return -(bin_legs.winsorized_leg(series, TEN, 1, WINDOW) if winsor
                  else series.shift(1, freq=TEN))
 
-    net_side = bin_legs.on_premium(venue_usdt.net_side_btc_binned(book, TEN), "D", TEN, (FIRST, LAST),
+    net_side = bin_legs.on_premium(venue_usdt.net_side_btc_binned(book, TEN), "D", TEN, WINDOW,
                                    venue=book, winsor=winsor)
     legs = {LEG[1]: lagged(net_side)}
     venue = BOOKS[book].venue
     if venue in venue_usdt.VENUES and venue_usdt.nin_chains(venue):
         flow = venue_usdt.reserve_net_usdt_binned if in_usdt else venue_usdt.reserve_net_btc_binned
-        legs[NIN[1]] = lagged(flow(venue, TEN))
-    return bin_legs.assemble("D", pd.DataFrame(legs), TEN, fee=False, window=(FIRST, LAST),
-                             venue=book, winsor=winsor)
+        legs[NIN[1]] = lagged(flow(venue, TEN, floored=False))
+    frame = bin_legs.assemble("D", pd.DataFrame(legs), TEN, fee=False, window=WINDOW, venue=book,
+                              winsor=winsor)
+    return frame[traded_premium(book, frame.index).notna()]
 
 
 def table(frame: pd.DataFrame, issuance: pd.Series, legs: tuple[tuple[str, str], ...],

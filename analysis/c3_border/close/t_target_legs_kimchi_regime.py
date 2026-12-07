@@ -2,7 +2,8 @@
 t_target_legs_dollar_regime's columns, bins and winsorizing with the kimchi premium in D's place,
 its controls K's own, on the bins K prints in (the stats table's Panel B, as
 t_target_legs_dollar_netside_exchange keeps its book's). Then the fit's bins summarized as
-t_target_legs_dollar_netside_exchange's stats table summarizes its own, one column per crypto.
+t_target_legs_dollar_netside_exchange's stats table summarizes its own, one column per crypto,
+USDC's beside USDT's though the fit leaves it out.
 
 -> output/tables/c3_border/close/t_target_legs_kimchi_regime_slide
    t_target_legs_kimchi_regime_stats_slide (each crypto's mean daily volume, K with BTC replaced
@@ -15,8 +16,9 @@ from __future__ import annotations
 import pandas as pd
 
 from analysis.c3_border.close.t_target_legs import TEN
-from analysis.c3_border.close.t_target_legs_dollar_regime import CRYPTOS, HEADS, VEHICLES, WINDOW, write
+from analysis.c3_border.close.t_target_legs_dollar_regime import CRYPTOS, VEHICLES, WINDOW, write
 from core.io import prices, upbit
+from core.io.onchain import EVENT_SKIP
 from core.io.rawdata import group_of
 from core.render import tex
 from core.stats import bin_legs
@@ -26,6 +28,8 @@ LEGS = tuple((rf"$\mathit{{NetBuy}}_{{{c.upper()},t-1}}$", f"NBuy_{c}") for c in
 VOLUME = "Panel A. Daily volume, denominated in thousand BTC"
 PREM = r"Panel B. $\PKi{x,t}$, bp"
 LEG = r"Panel C. $\mathit{NetBuy}_{x,t-1}$, denominated in BTC"
+# The stats table's column per crypto: the fit's, with USDC, listed 30 Aug. 2024, after USDT.
+HEADS = {c: ("", rf"\textbf{{{c.upper()}}}") for c in ("btc", "usdt", "usdc", *VEHICLES[1:])}
 
 
 def daily_volume(crypto: str, window: tuple[pd.Timestamp, pd.Timestamp]) -> pd.Series:
@@ -48,17 +52,27 @@ def raw_nbuy(crypto: str) -> pd.Series:
     return upbit.net_side_binned(crypto, TEN, floored=False).shift(1, freq=TEN)
 
 
+def opened(crypto: str, window: tuple[pd.Timestamp, pd.Timestamp]) -> pd.Timestamp:
+    """The crypto's first day in the stats table: the window's, or for a book opening inside it the
+    third day after its first trade, as the window starts after USDT's listing."""
+    first = upbit.net_side(crypto, floored=False).index[0]
+    return max(window[0], first + pd.Timedelta(days=EVENT_SKIP))
+
+
 def stats(frame: pd.DataFrame, window: tuple[pd.Timestamp, pd.Timestamp]) -> list[tuple[str, pd.DataFrame]]:
-    """The fit's bins: each crypto's mean daily volume, then its own K but USDT's and its NetBuy's,
-    percentiles 1, 25, 50, 75 and 99 and skewness, each with its own N, the bins with a trade."""
+    """The fit's bins from each crypto's `opened` day: its mean daily volume, then its own K but
+    USDT's and its NetBuy's, percentiles 1, 25, 50, 75 and 99 and skewness, each with its own N, the
+    bins with a trade."""
     kept = frame.dropna(subset=["fPrem"]).index
+    starts = {c: opened(c, window) for c in HEADS}
+    bins = {c: kept[kept >= starts[c]] for c in HEADS}
     columns = pd.MultiIndex.from_tuples(HEADS.values())
-    daily = {c: daily_volume(c, window) for c in HEADS}
+    daily = {c: daily_volume(c, (starts[c], window[1])) for c in HEADS}
     volume = pd.DataFrame([{"Mean": f"{daily[c].mean():,.2f}"} for c in HEADS], index=columns).T
     shape = {"percentiles": tex.PERCENTILES, "skew": True}
-    prem = pd.DataFrame([tex.summary(own_premium(c, kept, window), 1, **shape) if c != "usdt" else {}
+    prem = pd.DataFrame([tex.summary(own_premium(c, bins[c], window), 1, **shape) if c != "usdt" else {}
                          for c in HEADS], index=columns).T.fillna("")
-    legs = pd.DataFrame([tex.summary(raw_nbuy(c).reindex(kept), 2, **shape) for c in HEADS],
+    legs = pd.DataFrame([tex.summary(raw_nbuy(c).reindex(bins[c]), 2, **shape) for c in HEADS],
                         index=columns).T
     return [(VOLUME, volume), (PREM, prem), (LEG, legs)]
 

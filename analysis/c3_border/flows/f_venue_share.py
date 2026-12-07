@@ -24,7 +24,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 from analysis.c3_border.flows.f_krw_value_share import COLORS, INK, SURF, stack
-from core.io import fiat
+from core.io import volume
 from core.io.rawdata import group_of
 from core.render import figure
 
@@ -53,14 +53,14 @@ EUR = {"usdt": ("USDT/EUR", {"coinbase": WP, "kraken": WP, "bitstamp": WP, "bina
 
 
 def usd_shares(asset: str, venues: tuple[str, ...]) -> pd.DataFrame:
-    monthly = fiat.daily_venues(asset, "usd", venues, START, UNTIL).resample("MS").sum()
+    monthly = volume.daily_venues(asset, "usd", venues, START, UNTIL).resample("MS").sum()
     return monthly.div(monthly.sum(axis=1), axis=0)
 
 
 def eur_shares(asset: str, books: dict[str, str]) -> pd.DataFrame:
     venues = {source: tuple(v for v, s in books.items() if s == source) for source in (WP, DAILY, HOURLY)}
-    parts = [fiat.daily_wp_venues(asset, "eur", venues[WP], START, EUR_UNTIL)]
-    parts += [fiat.daily_venues(asset, "eur", venues[freq], START, EUR_UNTIL, freq=freq)
+    parts = [volume.daily_wp_venues(asset, "eur", venues[WP], START, EUR_UNTIL)]
+    parts += [volume.daily_venues(asset, "eur", venues[freq], START, EUR_UNTIL, freq=freq)
               for freq in (DAILY, HOURLY) if venues[freq]]
     monthly = pd.concat(parts, axis=1).fillna(0.0)[list(books)].resample("MS").sum()
     return monthly.div(monthly.sum(axis=1), axis=0)

@@ -21,7 +21,7 @@ import pandas as pd
 from core.io.rawdata import rawdata_root
 
 
-HERITAGE = "macro/heritage/{edition}_indexofeconomicfreedom_data.xlsx"
+HERITAGE = "cap_ctrl/heritage/{edition}_indexofeconomicfreedom_data.xlsx"
 EDITIONS = range(2017, 2027)
 # Each edition's header row and country column: from 2024 the sheet's first row labels the component
 # block; before, the names sit on its first row, padded with spaces.

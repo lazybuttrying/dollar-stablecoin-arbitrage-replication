@@ -27,7 +27,7 @@ from core.io import onchain, prices, rawdata
 from core.io.rawdata import rawdata_root
 
 
-FOLDER = "onchain/transfers/arkham"
+FOLDER = "onchain/corridors/arkham"
 # OKX is captured but left out: from 2025-04 its USDT flows into Upbit, against the corridor's
 # direction, and it carries a tenth of the USDT Upbit moves abroad.
 ABROAD = ("binance", "bybit")

@@ -6,11 +6,15 @@ bitcoin from its minute candles or ticks, USDT from its fiat_books book, K's dol
 BTC/USD minutes, all over the rate at the bin's last minute so FX timing cannot split them; each
 premium on the bins where its own books trade (K's bitcoin book and Coinbase's BTC/USD, D's USDT
 book), from the third day after Upbit's USDT/KRW listing to Upbit's end; sorted by capital control,
-then K's mean, both descending; HOME's dollar row with D alone, NO_USDT_BOOK's with K alone; a
-last row with each premium's Spearman correlation of its mean with capital control, its p below.
+then K's mean, both descending; HOME's dollar row with D alone, NO_USDT_BOOK's with K alone; the
+crypto premium C on the right (`crypto`), on the bins where bitcoin's book, Binance's BTC/USDT and the
+USDT book all trade; each premium's Spearman correlation of its mean with capital control, and its p,
+printed for the text, which cites them (user, 2026-12-06: no table row).
 f_dollar_corr reads `legs`, both premia on the bins where every book trades.
 
--> output/tables/c3_border/close/t_dollar_share_slide
+-> output/tables/c3_border/close/t_dollar_share_slide (the paper's, with Panel B, each exchange's
+   NetBuy beside Table 8, `t_target_legs_netbuy_exchange.stats`),
+   t_dollar_share_deck_slide (the deck's, no Panel B)
 """
 from __future__ import annotations
 
@@ -58,6 +62,7 @@ HOME = ("USD", "coinbase", "1min", "coinbase_usd", "United States", "USD (Coinba
 # Table 4's rows, which Figure A2 and Table A5 draw too.
 COUNTRIES = SAME_VENUE + NO_USDT_BOOK + (HOME,)
 BTC, USDT = r"\mathit{Premium}_{BTC}", r"\mathit{Premium}_{USDT}"
+CRYPTO = r"\mathit{Premium}^{\mathit{Crypto}}"
 # (group, column): capital control ungrouped, then the exchange counts and each premium's bins, mean,
 # median and SD under their names.
 CONTROL = ("", "Capital control")
@@ -65,8 +70,14 @@ VENUES_BTC, VENUES_USDT = ("Exchanges, foreign/all", "BTC"), ("Exchanges, foreig
 STATS = ("N", "Mean", "Median", "SD")
 COLUMNS_BTC = tuple((f"${BTC}$, bp", stat) for stat in STATS)
 COLUMNS_USDT = tuple((f"${USDT}$, bp", stat) for stat in STATS)
-MEAN_BTC, MEAN_USDT = COLUMNS_BTC[1], COLUMNS_USDT[1]
-RANK = "Rank correlation with control"
+# The paper names USDT's premium as its text does and drops the exchange counts (user, 2026-12-06);
+# the deck keeps both (user, 2026-11-11).
+PAPER_USDT = r"$\PD$, bp"
+# The crypto premium's level, on its own bins, beside the two (user, 2026-12-04): no N column.
+COLUMNS_CRYPTO = tuple((f"${CRYPTO}$, bp", stat) for stat in STATS[1:])
+MEAN_BTC, MEAN_USDT, MEAN_CRYPTO = COLUMNS_BTC[1], COLUMNS_USDT[1], COLUMNS_CRYPTO[0]
+PANEL_A = "Panel A. Premia by fiat currency"
+PANEL_B = r"Panel B. $\mathit{NetBuy}_{x,t-1}$ by exchange, denominated in BTC"
 
 
 def binned(prints: pd.Series) -> pd.Series:
@@ -83,6 +94,20 @@ def bitcoin(currency: str, venue: str, source: str) -> pd.Series:
     if source in GRAINS:
         return prices.bars("btc", currency.lower(), venue, source, FIRST, LAST)
     return rawdata.last_prices(venue, source, FIRST, LAST)
+
+
+@functools.cache
+def offshore() -> pd.Series:
+    return binned(prices.minutes("btc", "usdt", "binance", FIRST, LAST))
+
+
+def crypto(currency: str, venue: str, source: str, book: str) -> pd.Series:
+    """C in bp on the bins where bitcoin's book, Binance's BTC/USDT and the USDT book all trade:
+    bitcoin's local price over Binance's BTC/USDT at the local USDT price."""
+    frame = pd.concat([binned(bitcoin(currency, venue, source)), offshore(),
+                       binned(fiat.usdt_minutes(book, FIRST, LAST))],
+                      axis=1, keys=["local", "offshore", "stable"], sort=True).dropna()
+    return (frame["local"] / (frame["offshore"] * frame["stable"]) - 1) * 1e4
 
 
 def books(currency: str, venue: str, source: str | None, book: str | None) -> pd.DataFrame:
@@ -115,17 +140,20 @@ def stats(premium: pd.Series) -> tuple[str, ...]:
             f"{traded.std():.1f}")
 
 
-def row(frame: pd.DataFrame, control: float, venues: pd.Series,
+def row(frame: pd.DataFrame, control: float, venues: pd.Series, c: pd.Series,
         home: bool = False) -> dict[tuple[str, str], str]:
     btc = ("--",) * len(STATS) if home else stats(frame["K"])
     return {CONTROL: f"{control:.2f}", VENUES_BTC: f"{venues['BTC foreign']}/{venues['BTC']}",
             VENUES_USDT: f"{venues['USDT foreign']}/{venues['USDT']}", **dict(zip(COLUMNS_BTC, btc)),
-            **dict(zip(COLUMNS_USDT, stats(frame["D"])))}
+            **dict(zip(COLUMNS_USDT, stats(frame["D"]))), **dict(zip(COLUMNS_CRYPTO, stats(c)[1:]))}
 
 
 def panel(countries: tuple, controls: pd.Series, venues: pd.DataFrame) -> pd.DataFrame:
+    """A row per country; C where both bitcoin and USDT trade in the fiat, so not the dollar's or JPY's."""
     body = pd.DataFrame({tex.bold_code(label): row(premia(books(currency, venue, source, book)),
                                                    controls[country], venues.loc[currency],
+                                                   crypto(currency, venue, source, book)
+                                                   if book and currency != HOME[0] else pd.Series(dtype=float),
                                                    currency == HOME[0])
                          for currency, venue, source, book, country, label in countries}).T
     keys = pd.DataFrame({"control": body[CONTROL].astype(float),
@@ -133,18 +161,26 @@ def panel(countries: tuple, controls: pd.Series, venues: pd.DataFrame) -> pd.Dat
     return body.loc[keys.sort_values(["control", "k"], ascending=False).index]
 
 
-def rank_row(body: pd.DataFrame) -> pd.DataFrame:
+def rank_correlations(body: pd.DataFrame) -> dict[str, str]:
     control = body[CONTROL].astype(float)
-    row = dict.fromkeys(body.columns, "")
-    for mean in (MEAN_BTC, MEAN_USDT):
+    out = {}
+    for mean in (MEAN_BTC, MEAN_USDT, MEAN_CRYPTO):
         values = pd.to_numeric(body[mean], errors="coerce").dropna()
         rho, p = spearmanr(control[values.index], values)
-        row[mean] = f"{rho:.2f}\n({p:.3f})"
-    return pd.DataFrame([row], index=[RANK])
+        out[mean[0]] = f"{rho:.2f} (p = {p:.3f})"
+    return out
 
 
 if __name__ == "__main__":
+    # Imported here: Table 8's module imports this one, through t_target_legs_dollar_netside_exchange.
+    from analysis.c3_border.close import t_target_legs_netbuy_exchange as netbuy
+
     venues = exchange_counts(tuple(currency for currency, *_ in COUNTRIES))
     body = panel(COUNTRIES, mean_capital_control(CONTROL_EDITIONS), venues)
-    tex.write_tabular([("", body), ("", rank_row(body))], "t_dollar_share_slide",
-                      group=group_of(__file__), header_once=True)
+    paper = body.drop(columns=[VENUES_BTC, VENUES_USDT]).rename(columns={COLUMNS_USDT[0][0]: PAPER_USDT},
+                                                                  level=0)
+    tex.write_tabular([(PANEL_A, paper), (PANEL_B, netbuy.stats(netbuy.frames()))],
+                      "t_dollar_share_slide", group=group_of(__file__), header_once=True)
+    tex.write_tabular([("", body)], "t_dollar_share_deck_slide", group=group_of(__file__))
+    for premium, rank in rank_correlations(body).items():
+        print(f"Rank correlation with control, {premium}: {rank}")

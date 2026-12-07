@@ -12,8 +12,8 @@ exchange publishes none and the chain's published median stands in, each count l
 """
 import pandas as pd
 
-from analysis.c3_border.close.t_target_legs_dollar_netside import NAMES
-from analysis.c3_border.close.t_target_legs_dollar_netside_exchange import books, window
+from analysis.c3_border.close.t_target_legs_dollar_netside import NAMES, WINDOW
+from analysis.c3_border.close.t_target_legs_dollar_netside_exchange import books
 from core.io import abroad, flows_binned, venue_usdt
 from core.io.corridors import MIN_USD
 from core.io.fiat import BOOKS
@@ -30,11 +30,14 @@ RANKS = ("1st", "2nd", "3rd")
 GAP = "Gap to Arkham, %"
 DOT = r" \(\cdot\) "
 PANELS = ("Panel A. Network", f"Panel B. Transfers in and out, %{DOT}deposit confirmations, blocks")
-# The page printing the exchange's counts on every chain of `venue_usdt.CONFIRMATIONS`, read
+# The pages printing the exchange's counts on every chain of `venue_usdt.CONFIRMATIONS`, read
 # 2026-11-16; Indodax's and VALR's in Wayback copies, Indodax's BNB Chain count on a page of its own,
-# as BtcTurk's Tron count in a Wayback copy of its 2021 article. Upbit's Ethereum count is printed in
+# as BtcTurk's Tron count in a Wayback copy of its 2021 article, and each of Kraken's `venue_usdt.DATED`
+# Ethereum counts in the copy first printing it (2026-12-07). Upbit's Ethereum count is printed in
 # its help article's deposit screenshot; its Tron count on no page, read from its keyed API
 # (2026-10-21) alone.
+KRAKEN = ("https://web.archive.org/web/{}/https://support.kraken.com/hc/en-us/articles/"
+          "203325283-Cryptocurrency-deposit-processing-times")
 PAGES = {
     "btcturk": "https://btc-helpdesk.infoset.app/kriptobilgibankasi/en/articles/"
                "502-i-have-transferred-a-cryptocurrency-when-will-the-transfer-be-credited-to-my-account",
@@ -48,15 +51,18 @@ PAGES = {
     "bitkub": "https://www.bitkub.com/en/fee/cryptocurrency",
     "coindcx": "https://api.coindcx.com/api/v1/currencies",
     "kraken": "https://support.kraken.com/articles/203325283-cryptocurrency-deposit-processing-times",
-    "valr": "https://web.archive.org/web/20200807034313/https://support.valr.com/hc/en-us/articles/"
-            "360029561452-How-do-I-deposit-and-withdraw-cryptocurrencies-on-VALR-"}
-SOURCES = {pair: PAGES[pair[0]] for pair in venue_usdt.CONFIRMATIONS} | {
-    ("indodax", "bsc"): "https://web.archive.org/web/20251113232952/https://blog.indodax.com/indodax-support-bep20/",
-    ("btcturk", "tron"): "https://web.archive.org/web/20210622035758/https://bilgibankasi.pro.btcturk.com/"
-                         "hc/en-us/articles/360013453117-I-have-transferred-a-cryptocurrency-"
-                         "When-will-the-transfer-be-credited-to-my-account-",
-    ("upbit", "ethereum"): "https://support.upbit.com/hc/ko/articles/34752775385369",
-    ("upbit", "tron"): None}
+    "valr": "https://web.archive.org/web/20220928132751/https://support.valr.com/hc/en-us/articles/"
+            "360029561452-How-do-I-deposit-cryptocurrencies-on-VALR-"}
+# Each count's page, one for each of a DATED count's in its order.
+SOURCES = {pair: (PAGES[pair[0]],) for pair in venue_usdt.CONFIRMATIONS} | {
+    ("indodax", "bsc"): ("https://web.archive.org/web/20251113232952/"
+                         "https://blog.indodax.com/indodax-support-bep20/",),
+    ("btcturk", "tron"): ("https://web.archive.org/web/20210622035758/https://bilgibankasi.pro.btcturk.com/"
+                          "hc/en-us/articles/360013453117-I-have-transferred-a-cryptocurrency-"
+                          "When-will-the-transfer-be-credited-to-my-account-",),
+    ("kraken", "ethereum"): (KRAKEN.format("20250115013843"), KRAKEN.format("20250122231325")),
+    ("upbit", "ethereum"): ("https://support.upbit.com/hc/ko/articles/34752775385369",),
+    ("upbit", "tron"): (None,)}
 
 
 def venues() -> tuple[str, ...]:
@@ -68,14 +74,9 @@ def read_chains(venue: str) -> tuple[str, ...]:
     return UPBIT_CHAINS if venue == "upbit" else venue_usdt.VENUES[venue]
 
 
-def span(venue: str) -> tuple[pd.Timestamp, pd.Timestamp]:
-    """The exchange table's window for the venue's book."""
-    return window(next(book for book in books() if BOOKS[book].venue == venue))
-
-
 def flows(venue: str) -> pd.Series:
     """USDT in plus out per chain pulled, the transfers the venue's NetIn sums on its first TOP."""
-    lo, hi = span(venue)
+    lo, hi = WINDOW
     tx = flows_binned.transfers("usdt") if venue == "upbit" else venue_usdt.transfers(venue)
     tx = tx[(tx["ts"] >= lo) & (tx["ts"] < hi) & (tx["qty"].abs() >= MIN_USD)]
     return tx["qty"].abs().groupby(tx["chain"]).sum().reindex(read_chains(venue), fill_value=0.0)
@@ -84,7 +85,7 @@ def flows(venue: str) -> pd.Series:
 def gap(venue: str, level: pd.Series, flow: pd.Series) -> str:
     """The wallets' net inflow per UTC day less Arkham's change over it, summed in absolute value,
     in % of the inflow's: Arkham stamps each day's opening level, so the next stamp less this one."""
-    lo, hi = span(venue)
+    lo, hi = WINDOW
     level = level.asfreq("D")
     change = (level.shift(-1) - level).loc[lo:hi - pd.Timedelta("1D")].dropna()
     ours = flow.groupby(flow.index.floor("D")).sum().reindex(change.index, fill_value=0.0)
@@ -122,15 +123,16 @@ def rest(per_chain: pd.Series) -> str:
 
 
 def confirmation(venue: str, chain: str) -> str:
-    """The count linking the page that prints it; no $ in the cell, or tex leaves the URL unescaped."""
+    """The count linking the page that prints it, a dated count's each and in order, slashed; no $
+    in the cell, or tex leaves the URL unescaped."""
     if venue == "upbit":
-        count = str(flows_binned.CONFIRMATIONS[flows_binned.USDT_CHAINS[chain]])
-    elif (venue, chain) not in venue_usdt.CONFIRMATIONS:
-        return rf"{venue_usdt.confirmations(venue, chain):g}\(^{{\dagger}}\)"
+        counts = [str(flows_binned.CONFIRMATIONS[flows_binned.USDT_CHAINS[chain]])]
+    elif (venue, chain) not in venue_usdt.CONFIRMATIONS | venue_usdt.DATED:
+        return rf"{venue_usdt.confirmations(venue, chain).iloc[0]:g}\(^{{\dagger}}\)"
     else:
-        count = f"{venue_usdt.confirmations(venue, chain):g}"
-    url = SOURCES[(venue, chain)]
-    return rf"\srclink{{{url}}}{{{count}}}" if url else count
+        counts = [f"{count:g}" for count in venue_usdt.confirmations(venue, chain)]
+    return "/".join(rf"\srclink{{{url}}}{{{count}}}" if url else count
+                    for url, count in zip(SOURCES[(venue, chain)], counts, strict=True))
 
 
 def rows(venue: str) -> tuple[list[str], list[str]]:

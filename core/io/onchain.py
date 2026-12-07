@@ -222,7 +222,7 @@ FEE_DISCOUNTS = (("2024-08-31", "2025-02-27"),
 
 KOREAN_VENUES = ("bithumb", "coinone", "korbit", "gopax")
 LABELS = "onchain/labels/corridor_address_labels.parquet"
-KOREAN_ARKHAM = "onchain/transfers/arkham"
+KOREAN_ARKHAM = "onchain/corridors/arkham"
 
 
 def _norm(address: pd.Series) -> pd.Series:

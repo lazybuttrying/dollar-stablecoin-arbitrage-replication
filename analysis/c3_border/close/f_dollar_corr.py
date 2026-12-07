@@ -8,7 +8,6 @@ CONTROL_EDITIONS, reference.mean_capital_control), a tenth of the pairs tagged.
 Run from the repository root: ./py analysis/c3_border/close/f_dollar_corr.py
 -> output/figures/c3_border/close/dollar_corr.png (+ .csv)
 """
-import functools
 import itertools
 
 import matplotlib
@@ -20,8 +19,8 @@ import pandas as pd
 import statsmodels.formula.api as smf
 from adjustText import adjust_text
 
-from analysis.c3_border.close.t_dollar_share import CONTROL_EDITIONS, FIRST, LAST, SAME_VENUE, binned, bitcoin, legs
-from core.io import fiat, prices
+from analysis.c3_border.close.t_dollar_share import CONTROL_EDITIONS, FIRST, LAST, SAME_VENUE, crypto, legs
+from core.io import fiat
 from core.io.rawdata import group_of
 from core.io.reference import mean_capital_control
 from core.render import figure as FIG
@@ -41,18 +40,6 @@ HIGHLIGHT = {frozenset(("KRW", "TWD"))}
 DOLLAR_ONLY = (("ZAR", "valr_zar", "South Africa", "ZAR (VALR)"),)
 ROWS = {row[0]: row[-1] for row in SAME_VENUE + DOLLAR_ONLY}
 TAGGED = 10  # one pair in this many named
-
-
-@functools.cache
-def offshore() -> pd.Series:
-    return binned(prices.minutes("btc", "usdt", "binance", FIRST, LAST))
-
-
-def crypto(currency: str, venue: str, source: str, book: str) -> pd.Series:
-    frame = pd.concat([binned(bitcoin(currency, venue, source)), offshore(),
-                       binned(fiat.usdt_minutes(book, FIRST, LAST))],
-                      axis=1, keys=["local", "offshore", "stable"], sort=True).dropna()
-    return (frame["local"] / (frame["offshore"] * frame["stable"]) - 1) * 1e4
 
 
 def detrended(days: pd.Series) -> pd.Series:

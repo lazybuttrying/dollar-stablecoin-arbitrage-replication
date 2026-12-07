@@ -2,7 +2,7 @@
 own Upbit order flow: K's daily correlation with each crypto's NetBuy, daily rather than hourly
 -- the grain the slide's own flows figure draws. The pairwise matrix is before and after the
 USDT/KRW listing, the after-listing sample cut short at `AFTER`'s own end rather than t_netside_corr's
-(USDT has no before-listing column: Upbit printed no USDT/KRW book before the listing); K's own
+(USDT and USDC have no before-listing column: Upbit printed neither book before the listing); K's own
 correlation with each crypto is one row a year-long window from `YEARS_FROM`, so a reader can watch
 USDT's emerge.
 
@@ -12,7 +12,7 @@ USDT's emerge.
 """
 import pandas as pd
 
-from analysis.c3_border.flows.t_taker_corr import CRYPTOS
+from analysis.c3_border.flows import t_taker_corr
 from core.io import upbit
 from core.io.onchain import EVENT_SKIP
 from core.io.prices import premium_daily
@@ -21,6 +21,8 @@ from core.render import tex
 from core.stats import own_flows, pairwise
 from core.stats.fit import stars
 
+# t_taker_corr's books and USDC, listed 30 Aug. 2024, the other dollar stablecoin Upbit trades.
+CRYPTOS = (*t_taker_corr.CRYPTOS, "usdc")
 MIN_DAYS = 60
 MIN_DAYS_PAIR = 30
 STARRED = frozenset({"BTC", "USDT"})
@@ -32,7 +34,7 @@ AFTER = (own_flows.WINDOWS[0][1][0], "2026-08-31")
 
 def daily(coin: str) -> pd.Series:
     """`coin`'s daily NetBuy in BTC, every minute kept, zero on a day with no trade, as
-    t_taker_corr's hourly does; a book opening inside the tick archive (SHIB's and USDT's
+    t_taker_corr's hourly does; a book opening inside the tick archive (SHIB's, USDT's and USDC's
     listings, POL's swap from MATIC) without its first `EVENT_SKIP` days."""
     series = upbit.net_side(coin, floored=False)
     span = pd.date_range(series.index[0], series.index[-1], freq="D")

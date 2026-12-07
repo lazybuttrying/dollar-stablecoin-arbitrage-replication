@@ -42,7 +42,7 @@ def summary(series: pd.Series, digits: int, ar1: bool = True,
             skew: bool = False) -> dict[str, str]:
     """A summary-statistics row: N, mean, SD, with `skew` the skewness, min, the `percentiles`, max,
     and the first-order autocorrelation between consecutive rows; min and max left out with
-    `extremes=False`, the autocorrelation left blank with `ar1=False`."""
+    `extremes=False`, the autocorrelation left out with `ar1=False`."""
     fmt = f"{{:.{digits}f}}".format
     q = series.quantile([p / 100 for p in percentiles])
     row = {"N": f"{series.count():,}", "Mean": fmt(series.mean()), "SD": fmt(series.std())}
@@ -50,7 +50,7 @@ def summary(series: pd.Series, digits: int, ar1: bool = True,
     row |= {"Min": fmt(series.min())} if extremes else {}
     row |= {f"P{p}": fmt(v) for p, v in zip(percentiles, q)}
     row |= {"Max": fmt(series.max())} if extremes else {}
-    return row | {"AR(1)": f"{series.autocorr(1):.2f}" if ar1 else ""}
+    return row | ({"AR(1)": f"{series.autocorr(1):.2f}"} if ar1 else {})
 
 
 def _tex(text: str) -> str:
@@ -101,12 +101,13 @@ def _cell(value, shade: bool = False) -> str:
     return SHADE + value if shade and value else value
 
 
-def _header(columns: list, col_shade: frozenset[str] = frozenset()) -> list[str]:
+def _header(columns: list, col_shade: frozenset[str] = frozenset(), vlines: bool = False) -> list[str]:
     """Two header rows when the columns are (group, member): the group spans its members. A
     member's own label is shaded when it (or the plain column, ungrouped) is in `col_shade`. A
     third row when they are (group, member, under): an `under` label spans the run of columns
     sharing it within a group, as one exchange over its books. No column naming a group, the
-    group row and its rules are left out."""
+    group row and its rules are left out. With `vlines`, a spanning cell keeps the rule that
+    `write_tabular` draws after each group."""
     if not isinstance(columns[0], tuple):
         return [" & " + " & ".join(_cell(c, c in col_shade) for c in columns) + r" \\"]
     spans, col = [], 2
@@ -116,7 +117,9 @@ def _header(columns: list, col_shade: frozenset[str] = frozenset()) -> list[str]
         else:
             spans.append((group, col, col))
         col += 1
-    top = " & " + " & ".join(r"\multicolumn{" + str(hi - lo + 1) + r"}{c}{" + _tex(g) + "}"
+    ends = {hi for _, _, hi in spans[:-1]} if vlines else set()
+    align = lambda hi: "c|" if hi in ends else "c"
+    top = " & " + " & ".join(r"\multicolumn{" + str(hi - lo + 1) + "}{" + align(hi) + "}{" + _tex(g) + "}"
                              for g, lo, hi in spans)
     rules = " ".join(r"\cmidrule(lr){" + f"{lo}-{hi}" + "}" for g, lo, hi in spans if g)
     bottom = " & " + " & ".join(_cell(m, m in col_shade) for _, m, *_ in columns)
@@ -128,14 +131,17 @@ def _header(columns: list, col_shade: frozenset[str] = frozenset()) -> list[str]
                 runs[-1][1] += 1
             else:
                 runs.append([(group, under), 1])
-        lines.append(" & " + " & ".join(
-            _tex(under) if n == 1 else r"\multicolumn{" + str(n) + r"}{c}{" + _tex(under) + "}"
-            for (_, under), n in runs) + r" \\")
+        cells, col = [], 1
+        for (_, under), n in runs:
+            col += n
+            cells.append(_tex(under) if n == 1 and col not in ends
+                         else r"\multicolumn{" + str(n) + "}{" + align(col) + "}{" + _tex(under) + "}")
+        lines.append(" & " + " & ".join(cells) + r" \\")
     return lines
 
 
-def _header_lines(frame: pd.DataFrame, col_shade: frozenset[str]) -> list[str]:
-    header = _header(list(frame.columns), col_shade)
+def _header_lines(frame: pd.DataFrame, col_shade: frozenset[str], vlines: bool = False) -> list[str]:
+    header = _header(list(frame.columns), col_shade, vlines)
     if len(header) == 1:
         header.append(r"\cmidrule(lr){2-" + str(frame.shape[1] + 1) + "}")
     return header
@@ -143,20 +149,21 @@ def _header_lines(frame: pd.DataFrame, col_shade: frozenset[str]) -> list[str]:
 
 def _tabular(panels: list[tuple[str, pd.DataFrame]], width: int, shade: frozenset[str],
              col_shade: frozenset[str] = frozenset(), header_once: bool = False,
-             merge: frozenset[str] = frozenset(), merge_rows: bool = False) -> list[str]:
-    if header_once and any(list(f.columns) != list(panels[0][1].columns) for _, f in panels):
-        raise ValueError("header_once needs every panel in one column order")
-    lines = [r"\toprule", *_header_lines(panels[0][1], col_shade)] if header_once else []
+             merge: frozenset[str] = frozenset(), merge_rows: bool = False,
+             vlines: bool = False) -> list[str]:
+    lines = [r"\toprule"] if header_once else []
     # A shaded cell right under a title row paints over its descenders unless the row is padded.
     title_end = r" \\[2pt]" if header_once else r" \\"
     for i, (title, frame) in enumerate(panels):
         if i or not header_once:
             lines.append(r"\midrule" if i else r"\toprule")
+        if header_once and (not i or list(frame.columns) != list(panels[i - 1][1].columns)):
+            lines.extend(_header_lines(frame, col_shade, vlines))
         if title:
             lines.append(r"\multicolumn{" + str(width) + r"}{l}{\textit{" + _tex(title) + "}}"
                          + title_end)
         if not header_once:
-            lines.extend(_header_lines(frame, col_shade))
+            lines.extend(_header_lines(frame, col_shade, vlines))
         leaves = [c[1] if isinstance(c, tuple) else c for c in frame.columns]
         col_hits = [leaf in col_shade for leaf in leaves]
         merged = [merge_rows] + [leaf in merge for leaf in leaves]
@@ -196,10 +203,10 @@ def write_panels(panels: list[tuple[str, pd.DataFrame]], name: str, caption: str
     the font the float is set in, smaller for a table too tall for its page; `stretch`, below 1,
     tightens `\\arraystretch` next, for a table still too tall at its smallest size. `body` is
     the column type of every column after the first, `p{...}` for text that must wrap; centred
-    by default. `header_once` prints the column header a single time above the first panel,
-    for panels that share one column order. `merge` blanks a cell in the named columns (and
-    `merge_rows` in the row labels) that repeats the one above it in its panel, so a run of
-    equal text or dates reads as one merged cell; the CSV keeps every value.
+    by default. `header_once` prints the column header above the first panel and again above a
+    panel alone whose column order differs from the one before it. `merge` blanks a cell in the
+    named columns (and `merge_rows` in the row labels) that repeats the one above it in its panel,
+    so a run of equal text or dates reads as one merged cell; the CSV keeps every value.
     """
     out = OUT / group
     out.mkdir(parents=True, exist_ok=True)
@@ -232,16 +239,20 @@ def write_panels(panels: list[tuple[str, pd.DataFrame]], name: str, caption: str
 
 def write_tabular(panels: list[tuple[str, pd.DataFrame]], name: str, group: str = "",
                   header_once: bool = False, shade: frozenset[str] = frozenset(),
-                  col_shade: frozenset[str] = frozenset()) -> None:
+                  col_shade: frozenset[str] = frozenset(), vlines: bool = False) -> None:
     """The panels as a bare tabular, no float or caption, for a slide that sets its own; the
     thesis's K and D in the slides' own names (`\\PKi`, `\\PDi`, slides/preamble.tex), each row
-    its variable's name without its coefficient."""
+    its variable's name without its coefficient. With `vlines`, a vertical rule after each group
+    of (group, ...) columns but the last."""
     out = OUT / group
     out.mkdir(parents=True, exist_ok=True)
     panels = [(title, frame.rename(index=lambda label: COEF_TAG.sub("", str(label))))
               for title, frame in panels]
     width = max(f.shape[1] for _, f in panels) + 1
-    text = "\n".join([r"\begin{tabular}{l" + "c" * (width - 1) + "}"]
-                     + _tabular(panels, width, shade, col_shade, header_once=header_once)
+    groups = [c[0] if isinstance(c, tuple) else None for c in panels[0][1].columns]
+    spec = "l" + "".join("c" + ("|" if vlines and k + 1 < len(groups) and groups[k] != groups[k + 1] else "")
+                         for k in range(width - 1))
+    text = "\n".join([r"\begin{tabular}{" + spec + "}"]
+                     + _tabular(panels, width, shade, col_shade, header_once=header_once, vlines=vlines)
                      + [r"\bottomrule", r"\end{tabular}", ""])
     (out / f"{name}.tex").write_text(SLIDE_PREMIUM.sub(r"\\P\1i{\2}", text))

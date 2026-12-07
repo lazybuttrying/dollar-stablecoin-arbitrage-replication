@@ -8,7 +8,8 @@ venues' transfers there, given as the median day and the range over the exchange
 """
 import pandas as pd
 
-from analysis.c0_data.describe.t_usdt_chains import CHAINS, span, venues
+from analysis.c0_data.describe.t_usdt_chains import CHAINS, venues
+from analysis.c3_border.close.t_target_legs_dollar_netside import WINDOW
 from core.io import venue_usdt
 from core.io.rawdata import group_of
 from core.render import tex
@@ -23,11 +24,11 @@ def readers() -> dict[str, list[str]]:
             for chain in CHAINS if any(chain in venue_usdt.nin_chains(venue) for venue in read)}
 
 
-def daily(chain: str, venue: str) -> pd.Series | None:
-    """The chain's time per block each UTC day over the venue's window, None where it is fixed."""
+def daily(chain: str) -> pd.Series | None:
+    """The chain's time per block each UTC day over the exchange tables' window, None where it is fixed."""
     if chain in venue_usdt.BLOCK:
         return None
-    lo, hi = (t.tz_localize("UTC") for t in span(venue))
+    lo, hi = (t.tz_localize("UTC") for t in WINDOW)
     days = venue_usdt._block_time(chain)
     return days[(days.index >= lo) & (days.index < hi)]
 
@@ -38,9 +39,9 @@ def _span(values: list[float], fmt: str) -> str:
 
 
 def row(chain: str, venues_: list[str]) -> dict[tuple[str, str], str]:
-    days = daily(chain, venues_[0])
+    days = daily(chain)
     block = venue_usdt.BLOCK[chain] if days is None else days.median()
-    counts = [venue_usdt.confirmations(venue, chain) for venue in venues_]
+    counts = [count for venue in venues_ for count in venue_usdt.confirmations(venue, chain)]
     enters = [(n * block + venue_usdt.FB.DEPOSIT_LAG).total_seconds() / 60 for n in counts]
     seconds = days.dt.total_seconds() if days is not None else None
     return {("", "Exchanges"): str(len(venues_)),
