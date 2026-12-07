@@ -51,9 +51,7 @@ SAMPLE = pd.period_range("2024-06", "2026-08", freq="M")
 # while its Ethereum and BNB Chain flows run on, and Arkham holds CoinDCX Tron addresses no list
 # names, so its Tron counts through January 2026.
 UNTIL = {("coindcx", "tron"): pd.Timestamp("2026-02-01", tz="UTC")}
-EDGES = {"tron": "onchain/stablecoin/{venue}_usdt_flows/edges.parquet",
-         "ethereum": "onchain/stablecoin/{venue}_usdt_eth_flows/edges.parquet"}
-OTHER_CHAIN = "onchain/stablecoin/{venue}_usdt_{chain}_flows/edges.parquet"
+EDGES = f"{rawdata.FLOWS}/edges.parquet"
 # Each venue's published USDT deposit confirmations, each a block on top of the deposit's own, as
 # `flows_binned` counts Upbit's: MAX's and HashKey's public APIs, CoinDCX's currencies API, Coins.ph's
 # support article, Bitso's and Bitkub's fee pages (read 2026-11-11), Coinbase Exchange's currencies
@@ -65,12 +63,11 @@ OTHER_CHAIN = "onchain/stablecoin/{venue}_usdt_{chain}_flows/edges.parquet"
 # 2021-03-21 (bilgibankasi.pro.btcturk.com/hc/en-us/articles/360013453117, copies 2021-06-22 and
 # 2022-05-20) gives TRC20 USDT 5: "5 blocks must be created after the block that your transaction is
 # confirmed". Its 2023-09-29 copy has four "Tether (USDT)" rows at 2, no network named. VALR's help
-# article 360029561452 now says only "a certain number of block confirmations"; its 2019-11-22
-# version, copied 2020-08-07, gives Ethereum 30: "we wait for 30 block confirmations before allocating
-# ether deposits". Kraken's support article 203325283 (read 2026-11-16) gives USDT 20 on Tron and
-# Avalanche, 250 on Polygon; its Ethereum and Arbitrum rows give minutes alone (~20), so those count as
-# unpublished.
-CONFIRMATIONS = {("btcturk", "ethereum"): 6, ("btcturk", "tron"): 5, ("valr", "ethereum"): 30,
+# article 360029561452 says only "a certain number of block confirmations" in every Wayback copy from
+# 2022-12-10 to 2026-10-25; its last count, "Ethereum (ETH) - 15 confirmations", is in the copies of
+# 2022-05-17 and 2022-09-28 (30 to 2021-11-27). Kraken's support article 203325283 (read 2026-11-16)
+# gives USDT 20 on Tron and Avalanche, 250 on Polygon.
+CONFIRMATIONS = {("btcturk", "ethereum"): 6, ("btcturk", "tron"): 5, ("valr", "ethereum"): 15,
                  ("max", "tron"): 20, ("max", "ethereum"): 64, ("max", "bsc"): 15, ("max", "avalanche"): 30,
                  ("max", "arbitrum_one"): 3360, ("max", "polygon"): 256,
                  ("hashkey", "tron"): 20, ("hashkey", "ethereum"): 32, ("hashkey", "arbitrum_one"): 64,
@@ -84,36 +81,40 @@ CONFIRMATIONS = {("btcturk", "ethereum"): 6, ("btcturk", "tron"): 5, ("valr", "e
                  ("bitkub", "arbitrum_one"): 30, ("bitkub", "polygon"): 300, ("bitkub", "avalanche"): 2,
                  ("bitkub", "solana"): 1,
                  ("kraken", "tron"): 20, ("kraken", "avalanche"): 20, ("kraken", "polygon"): 250}
+# A count that changed within SAMPLE, each from the first Wayback copy printing it, the earliest
+# carried back: Kraken's USDT on Ethereum is "Approximately 70 confirmations" in every copy of
+# article 203325283 from 2024-04-13 to 2025-01-15 and 30 from 2025-01-22 to 2026-09-12 (read
+# 2026-12-07); "typically after 64-96" only from 2026-10-15.
+DATED = {("kraken", "ethereum"): pd.Series([70, 30],
+                                           index=pd.to_datetime(["2024-04-13", "2025-01-22"], utc=True))}
 # VALR's on Tron and Solana (Solana's then Bitkub's 1, the one published there), BTC Markets',
 # BtcTurk's on Arbitrum and CoinDCX's on BNB Chain are unpublished: such a deposit waits the median of
 # the counts published on its chain. Searched again 2026-11-16 (APIs, help centres, Wayback):
-#   VALR: https://api.valr.com/v1/public/currencies gives no count, nor do its help articles
-#     360029561452 (copies 2024-02 and 2025-02 too) and 13171357223836, USDT's networks (copy 2024-09).
+#   VALR: https://api.valr.com/v1/public/currencies gives no count, nor does its help article
+#     13171357223836, USDT's networks (copy 2024-09).
 #   BTC Markets: https://api.btcmarkets.net/v3/assets has no count; "as shown on the deposit page":
 #     https://support.btcmarkets.net/hc/en-us/articles/360029972154-Missing-crypto-deposit
 #   CoinDCX: https://api.coindcx.com/api/v1/currencies gives USDT on BEP20 "confirmations": null, as
 #     every BNB Chain token there.
-PUBLISHED_MEDIAN = pd.Series(CONFIRMATIONS).groupby(level=1).median()
+# A DATED count enters the median by its latest.
+PUBLISHED_MEDIAN = pd.Series(CONFIRMATIONS | {pair: held.iloc[-1] for pair, held in DATED.items()}
+                             ).groupby(level=1).median()
 # Tron's, Ethereum's and Solana's blocks as `flows_binned` spaces Upbit's. The other chains' changed
 # within the sample (BNB Chain's from 3 to 0.45 seconds at its forks, Polygon's from 2.15 to 1.5,
 # Avalanche's from about 2 to 1), so each day's is measured on the venues' own transfers there.
 BLOCK = {"tron": FB.BLOCK["usdt"], "ethereum": FB.BLOCK["eth"], "solana": FB.BLOCK["sol"]}
-CHAIN_EDGES = "onchain/stablecoin/*_usdt_{chain}_flows/edges.parquet"
 
 
 @functools.cache
 def nin_chains(venue: str) -> tuple[str, ...]:
     """The venue's TOP chains whose deposit months cover SAMPLE, the chains its NIn reads."""
-    def months(chain: str) -> set[pd.Period]:
-        files = rawdata_root().glob(rawdata.LAYOUT.format(venue=venue, chain=chain, name="deposits"))
-        return {pd.Period(f"{f.parent.parent.name[5:]}-{f.parent.name[6:]}", "M") for f in files}
-    return tuple(chain for chain in VENUES[venue][:TOP] if set(SAMPLE) <= months(chain))
+    return tuple(chain for chain in VENUES[venue][:TOP] if set(SAMPLE) <= rawdata.pulled(venue, chain))
 
 
 @functools.cache
 def _block_time(chain: str) -> pd.Series:
     """Each UTC day's time per block on `chain`, from every venue's USDT transfers there."""
-    files = sorted(rawdata_root().glob(CHAIN_EDGES.format(chain=chain)))
+    files = sorted(rawdata_root().glob(EDGES.format(venue="*", chain=chain)))
     if not files:
         raise ValueError(f"no blocks to time {chain} by")
     blocks = pd.concat([pd.read_parquet(f, columns=["block", "ts_utc"]) for f in files]).drop_duplicates("block")
@@ -123,18 +124,23 @@ def _block_time(chain: str) -> pd.Series:
     return (day["t1"] - day["t0"]) / (day["b1"] - day["b0"])
 
 
-def confirmations(venue: str, chain: str) -> float:
-    """The venue's deposit confirmations on `chain`, the chain's published median where it has none."""
+def confirmations(venue: str, chain: str) -> pd.Series:
+    """The venue's deposit confirmations on `chain` by the UTC date each holds from: DATED's, else
+    its published count, or the chain's published median where it has none, from SAMPLE's start."""
+    if (venue, chain) in DATED:
+        return DATED[venue, chain]
     count = CONFIRMATIONS.get((venue, chain), PUBLISHED_MEDIAN.get(chain))
     if count is None:
         raise ValueError(f"no published deposit confirmations on {chain}")
-    return count
+    return pd.Series([count], index=pd.DatetimeIndex([SAMPLE[0].start_time], tz="UTC"))
 
 
 def _credit(venue: str, chain: str, ts: pd.Series) -> pd.Series:
-    """How long after its own block, at `ts`, each deposit reaches the venue's books: its
-    confirmations, then a minute's processing, as `flows_binned` times Upbit's."""
-    count = confirmations(venue, chain)
+    """How long after its own block, at `ts`, each deposit reaches the venue's books: the
+    confirmations holding at `ts`, then a minute's processing, as `flows_binned` times Upbit's."""
+    held = confirmations(venue, chain)
+    at = (held.index.searchsorted(pd.DatetimeIndex(ts), side="right") - 1).clip(0)
+    count = pd.Series(held.to_numpy()[at], index=ts.index)
     if chain in BLOCK:
         block = pd.Series(BLOCK[chain], index=ts.index)
     else:
@@ -187,7 +193,7 @@ def transfers(venue: str, treasury: bool = False, arrival: bool = True) -> pd.Da
         raise ValueError(f"no USDT records for {venue!r}")
     parts = []
     for chain in VENUES[venue]:
-        path = EDGES.get(chain, OTHER_CHAIN).format(venue=venue, chain=chain)
+        path = EDGES.format(venue=venue, chain=chain)
         edge = pd.read_parquet(rawdata_root() / path, columns=["txid", "ts_utc", "counterparty", "usdt"])
         if arrival:
             edge = _at_arrival(venue, chain, edge)
@@ -207,14 +213,19 @@ def _floored(minute: pd.Series) -> pd.Series:
     return minute.where(minute.abs() >= MIN_USD, 0.0)
 
 
-def _in_btc(minute: pd.Series) -> pd.Series:
-    """Each tz-naive minute's USDT net, `_floored`, at Binance's BTC/USDT close of its minute, the
-    last close carried."""
-    minute = _floored(minute)
+def _in_btc(minute: pd.Series, floored: bool = True, crypto: str = "usdt") -> pd.Series:
+    """Each tz-naive minute's net in `crypto`, valued in USDT at Binance's `crypto`/USDT close and
+    `_floored` unless `floored` is off, at Binance's BTC/USDT close of its minute, the last close
+    carried."""
     lo, hi = minute.index[0], minute.index[-1] + pd.Timedelta("1min")
-    btc = prices.minutes("btc", "usdt", "binance", lo.tz_localize("UTC"), hi.tz_localize("UTC"))
-    btc.index = btc.index.tz_convert(None)
-    return minute / btc.reindex(btc.index.union(minute.index)).ffill().reindex(minute.index)
+
+    def close(asset: str) -> pd.Series:
+        bars = prices.minutes(asset, "usdt", "binance", lo.tz_localize("UTC"), hi.tz_localize("UTC"))
+        bars.index = bars.index.tz_convert(None)
+        return bars.reindex(bars.index.union(minute.index)).ffill().reindex(minute.index)
+
+    usdt = minute if crypto == "usdt" else minute * close(crypto)
+    return (_floored(usdt) if floored else usdt) / close("btc")
 
 
 def _nin_transfers(venue: str) -> pd.DataFrame:
@@ -242,10 +253,10 @@ def _per_bin(valued: pd.Series, freq: str) -> pd.Series:
 
 
 @functools.lru_cache(maxsize=4)
-def reserve_net_btc_binned(venue: str, freq: str) -> pd.Series:
+def reserve_net_btc_binned(venue: str, freq: str, floored: bool = True) -> pd.Series:
     """dRsv per UTC `freq` bin, out less in, in BTC: a transfer under MIN_USD left out, a minute's
-    net under it a zero."""
-    return _per_bin(_in_btc(_reserve_minutes(venue)), freq)
+    net under it a zero, or as it came with `floored` off."""
+    return _per_bin(_in_btc(_reserve_minutes(venue), floored), freq)
 
 
 @functools.lru_cache(maxsize=4)
@@ -280,6 +291,6 @@ def reserve_net_usdt_moved(venue: str, freq: str) -> pd.Series:
 @functools.lru_cache(maxsize=8)
 def net_side_btc_binned(book: str, freq: str) -> pd.Series:
     """NetSide per UTC `freq` bin with a trade on the `fiat_books` book, taker buy less taker sell, in
-    BTC, tz-naive: a minute's net under MIN_USD a zero, as `upbit.net_side_binned` keeps Upbit's."""
-    valued = _in_btc(fiat.net_side_minutes(book))
+    BTC, tz-naive, no minute floored, as the exchange tables read Upbit's."""
+    valued = _in_btc(fiat.net_side_minutes(book), floored=False)
     return valued.groupby(valued.index.floor(freq)).sum().rename("NetSide")

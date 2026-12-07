@@ -235,19 +235,30 @@ def multi_level(crypto: str, months: pd.PeriodIndex, min_depth_bp: float) -> pd.
     return frame
 
 
-LAYOUT = "onchain/deposits/target=usdt/currency=*/venue={venue}/chain={chain}/year=*/month=*/{name}.parquet"
+# A venue's own USDT wallets on one chain (fetcher's usdt_flows); its `seeds.csv` sits at `venue=<venue>/`.
+USDT_FLOWS = "onchain/flows/target=usdt"
+FLOWS = USDT_FLOWS + "/venue={venue}/chain={chain}"
+DEPOSITS = "onchain/deposits/target={target}/currency=*/venue={venue}/chain={chain}/year=*/month=*/{name}.parquet"
 
 
-def months(venue: str, chain: str, name: str, columns: list[str] | None = None) -> pd.DataFrame | None:
+def months(venue: str, chain: str, name: str, columns: list[str] | None = None,
+           target: str = "usdt") -> pd.DataFrame | None:
     """The venue's `name` file of every month pulled on the chain, stacked; None if none was."""
-    files = sorted(rawdata_root().glob(LAYOUT.format(venue=venue, chain=chain, name=name)))
+    files = sorted(rawdata_root().glob(DEPOSITS.format(target=target, venue=venue, chain=chain, name=name)))
     if not files:
         return None
     return pd.concat([pd.read_parquet(f, columns=columns) for f in files], ignore_index=True)
 
 
-def reaching(found: pd.DataFrame) -> pd.Series:
+def pulled(venue: str, chain: str, target: str = "usdt") -> set[pd.Period]:
+    """The months whose deposits the venue has on file on the chain."""
+    files = rawdata_root().glob(DEPOSITS.format(target=target, venue=venue, chain=chain, name="deposits"))
+    return {pd.Period(f"{f.parent.parent.name[5:]}-{f.parent.name[6:]}", "M") for f in files}
+
+
+def reaching(found: pd.DataFrame, target: str = "usdt") -> pd.Series:
     """Each address's share of what it sent that reached the venue's wallets, its months weighted by
     what it sent in each."""
-    sent = found.groupby("address")["out_usdt"].sum()
-    return ((found["to_wallets"] * found["out_usdt"]).groupby(found["address"]).sum() / sent).fillna(0.0)
+    out = found[f"out_{target}"]
+    sent = out.groupby(found["address"]).sum()
+    return ((found["to_wallets"] * out).groupby(found["address"]).sum() / sent).fillna(0.0)

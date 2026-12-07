@@ -1,4 +1,5 @@
-"""Each Table 4 country's capital control (1 - Heritage Investment Freedom / 100, EUR the euro area's median
+"""Each country's capital control as the deck's Tables 5 and 7 read it, Table 5's and VALR's South
+Africa (1 - Heritage Investment Freedom / 100, EUR the euro area's median
 member) over the 2017 to 2026 editions (2016 to 2025 data), one line a currency: seven hues solid,
 then the same seven dashed, then dotted, in the order of the 2026 edition's control, each line
 labelled at its end.
@@ -11,7 +12,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from analysis.c3_border.close.t_dollar_share import COUNTRIES
+from analysis.c3_border.close.t_target_legs_dollar_netside_exchange import COUNTRY
 from analysis.c3_border.flows.f_krw_value_share import INK, MUTED, SURF
 from core.io.rawdata import group_of
 from core.io.reference import EDITIONS, capital_control
@@ -26,10 +27,9 @@ GAP = 0.02   # the least height between two end labels, in capital control: an 1
 
 
 def series() -> pd.DataFrame:
-    """Capital control by currency (rows, Table 4's) and edition (columns), the highest in 2026 first."""
-    countries = {currency: country for currency, _, _, _, country, _ in COUNTRIES}
+    """Capital control by currency (rows) and edition (columns), the highest in 2026 first."""
     frame = pd.DataFrame({edition: capital_control(edition) for edition in EDITIONS})
-    frame = frame.loc[list(countries.values())].set_axis(list(countries), axis=0)
+    frame = frame.loc[list(COUNTRY.values())].set_axis(list(COUNTRY), axis=0)
     return frame.sort_values(EDITIONS[-1], ascending=False)
 
 

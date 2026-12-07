@@ -1,33 +1,31 @@
 \begin{tabular}{lcccccccccccccc}
 \toprule
- & \textbf{KRW} & \textbf{EUR} & \textbf{THB} & \textbf{TRY} & \textbf{ZAR} & \textbf{PHP} & \textbf{TWD} & \textbf{EUR} & \textbf{IDR} & \textbf{MXN} & \textbf{HKD} & \textbf{BRL} & \textbf{INR} & \textbf{AUD} \\
- & (Upbit) & (Kraken) & (Bitkub) & (BtcTurk) & (VALR) & (Coins.ph) & (MAX) & (Coinbase) & (Indodax) & (Bitso) & (HashKey) & (Bitso) & (CoinDCX) & (BTC Markets) \\
-\multicolumn{15}{l}{\textit{Panel A. $\mathit{In}_{USDT,t-1}$, $\PDi{t-1} \geq 10$ bp, denominated in thousand USDT}} \\[2pt]
-N & 81,109 & 7,526 & 26,152 & 44,135 & 48,388 & 36,174 & 88,322 & 9,046 & 63,905 & 20,368 & 5,402 & 56,208 & 24,491 & 1,414 \\
-Mean & 439.2 & 1755.3 & 98.4 & 112.7 & 285.3 & 71.2 & 66.6 & 814.7 & 65.9 & 115.3 & 483.4 & 168.3 & 32.6 & 19.1 \\
-SD & 846.1 & 6641.2 & 160.6 & 569.6 & 692.6 & 338.9 & 257.5 & 3928.0 & 227.1 & 455.2 & 1120.7 & 614.8 & 153.9 & 47.2 \\
-Skewness & 18.26 & 8.91 & 3.86 & 24.50 & 4.11 & 13.09 & 11.01 & 10.37 & 12.17 & 11.87 & 5.63 & 10.17 & 15.34 & 8.44 \\
+ & \textbf{INR} & \textbf{ZAR} & \textbf{BRL} & \textbf{IDR} & \textbf{THB} & \textbf{KRW} & \textbf{PHP} & \textbf{TWD} & \textbf{TRY} & \textbf{MXN} & \textbf{EUR} & \textbf{EUR} & \textbf{AUD} & \textbf{HKD} \\
+ & (CoinDCX) & (VALR) & (Bitso) & (Indodax) & (Bitkub) & (Upbit) & (Coins.ph) & (MAX) & (BtcTurk) & (Bitso) & (Coinbase) & (Kraken) & (BTC Markets) & (HashKey) \\
+\multicolumn{15}{l}{\textit{Panel A. $\mathit{In}_{USDT,t-1}$, $\PDi{t-1} > 0$, denominated in thousand USDT}} \\[2pt]
+N & 24,437 & 47,772 & 63,141 & 71,842 & 42,639 & 83,167 & 45,445 & 94,214 & 60,245 & 39,431 & 56,865 & 54,513 & 2,915 & 11,231 \\
+Mean & 32.7 & 287.9 & 178.0 & 65.0 & 97.4 & 439.7 & 82.6 & 65.5 & 104.8 & 141.3 & 789.8 & 2177.6 & 17.9 & 556.9 \\
+SD & 153.6 & 701.1 & 644.9 & 222.1 & 162.6 & 845.5 & 388.7 & 252.3 & 547.6 & 520.7 & 3489.0 & 6452.8 & 48.4 & 1438.0 \\
+Skewness & 15.38 & 4.26 & 12.61 & 12.13 & 6.50 & 18.01 & 11.61 & 11.13 & 25.93 & 12.15 & 15.21 & 10.13 & 9.78 & 11.14 \\
 Min & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 \\
-P1 & 2.0 & 2.0 & 1.0 & 1.1 & 1.0 & 1.0 & 1.0 & 1.2 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 \\
-P25 & \cellcolor{yellow!25}73.1 & \cellcolor{yellow!25}42.8 & \cellcolor{yellow!25}7.3 & \cellcolor{yellow!25}6.9 & \cellcolor{yellow!25}4.1 & \cellcolor{yellow!25}2.3 & \cellcolor{yellow!25}5.2 & \cellcolor{yellow!25}12.3 & \cellcolor{yellow!25}4.6 & \cellcolor{yellow!25}2.7 & \cellcolor{yellow!25}29.9 & \cellcolor{yellow!25}3.3 & \cellcolor{yellow!25}1.4 & \cellcolor{yellow!25}2.1 \\
-P50 & 217.9 & 185.7 & 30.1 & 19.2 & 19.1 & 6.7 & 14.7 & 36.2 & 12.9 & 8.3 & 100.0 & 14.4 & 2.5 & 5.0 \\
-P75 & \cellcolor{yellow!25}528.8 & \cellcolor{yellow!25}855.3 & \cellcolor{yellow!25}121.5 & \cellcolor{yellow!25}67.3 & \cellcolor{yellow!25}145.4 & \cellcolor{yellow!25}29.7 & \cellcolor{yellow!25}41.5 & \cellcolor{yellow!25}211.7 & \cellcolor{yellow!25}39.6 & \cellcolor{yellow!25}68.9 & \cellcolor{yellow!25}400.1 & \cellcolor{yellow!25}110.9 & \cellcolor{yellow!25}7.9 & \cellcolor{yellow!25}15.0 \\
-P99 & 3102.0 & 30458.5 & 718.6 & 1203.4 & 3495.2 & 1382.7 & 1076.7 & 16899.8 & 1002.5 & 1824.8 & 5746.7 & 2867.9 & 600.0 & 200.0 \\
-Max & 50661.9 & 149534.4 & 3310.2 & 20588.8 & 8893.6 & 12342.1 & 8036.9 & 90038.7 & 7551.1 & 13141.0 & 20425.1 & 13187.0 & 7999.2 & 855.0 \\
-AR(1) & 0.39 & 0.08 & 0.28 & 0.02 & 0.11 & 0.02 & 0.05 & 0.12 & 0.05 & 0.04 & 0.14 & 0.04 & 0.07 & 0.02 \\
+P1 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 2.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.5 & 2.8 & 1.0 & 1.0 \\
+P25 & \cellcolor{yellow!25}1.4 & \cellcolor{yellow!25}4.0 & \cellcolor{yellow!25}3.5 & \cellcolor{yellow!25}4.7 & \cellcolor{yellow!25}8.2 & \cellcolor{yellow!25}73.1 & \cellcolor{yellow!25}2.3 & \cellcolor{yellow!25}5.2 & \cellcolor{yellow!25}6.6 & \cellcolor{yellow!25}3.0 & \cellcolor{yellow!25}17.3 & \cellcolor{yellow!25}100.4 & \cellcolor{yellow!25}2.1 & \cellcolor{yellow!25}27.3 \\
+P50 & 2.5 & 18.7 & 15.8 & 13.1 & 32.1 & 217.8 & 6.8 & 14.5 & 18.7 & 10.3 & 58.4 & 490.8 & 5.0 & 102.4 \\
+P75 & \cellcolor{yellow!25}8.0 & \cellcolor{yellow!25}149.3 & \cellcolor{yellow!25}118.7 & \cellcolor{yellow!25}40.0 & \cellcolor{yellow!25}120.0 & \cellcolor{yellow!25}528.5 & \cellcolor{yellow!25}30.8 & \cellcolor{yellow!25}40.5 & \cellcolor{yellow!25}64.8 & \cellcolor{yellow!25}100.0 & \cellcolor{yellow!25}337.7 & \cellcolor{yellow!25}1924.4 & \cellcolor{yellow!25}14.0 & \cellcolor{yellow!25}479.2 \\
+P99 & 600.0 & 3503.0 & 3010.4 & 1001.1 & 709.7 & 3107.7 & 1680.1 & 1054.9 & 1104.5 & 2240.0 & 14013.5 & 26111.6 & 200.0 & 6161.1 \\
+Max & 7999.2 & 12120.6 & 38144.6 & 7551.1 & 7737.7 & 50661.9 & 12342.1 & 8036.9 & 20588.8 & 23069.4 & 156037.2 & 229608.2 & 1000.0 & 50000.0 \\
 \midrule
-\multicolumn{15}{l}{\textit{Panel B. $\mathit{Out}_{USDT,t-1}$, $\PDi{t-1} \leq -10$ bp, denominated in thousand USDT}} \\[2pt]
-N & 29,863 & 15,504 & 35,503 & 23,895 & 88 & 6,452 & 2,414 & 14,907 & 18,059 & 15,235 & 5,509 & 7,924 & 370 & 1,794 \\
-Mean & 369.7 & 2242.9 & 102.9 & 91.1 & 111.7 & 99.3 & 36.2 & 773.0 & 56.4 & 260.4 & 889.4 & 244.9 & 67.7 & 19.3 \\
-SD & 635.4 & 6834.2 & 174.0 & 428.3 & 297.0 & 371.0 & 133.5 & 2291.5 & 186.7 & 668.2 & 3955.6 & 657.4 & 171.0 & 71.5 \\
-Skewness & 9.67 & 12.13 & 6.16 & 32.12 & 3.69 & 10.66 & 15.49 & 12.92 & 11.89 & 5.34 & 23.28 & 5.30 & 4.60 & 16.73 \\
+\multicolumn{15}{l}{\textit{Panel B. $\mathit{Out}_{USDT,t-1}$, $\PDi{t-1} < 0$, denominated in thousand USDT}} \\[2pt]
+N & 412 & 153 & 12,045 & 24,346 & 53,447 & 31,813 & 13,789 & 5,530 & 37,807 & 37,829 & 56,567 & 60,781 & 3,391 & 11,919 \\
+Mean & 78.9 & 97.3 & 234.8 & 58.0 & 102.0 & 372.3 & 117.2 & 40.1 & 91.1 & 230.3 & 667.3 & 2190.1 & 16.1 & 863.0 \\
+SD & 188.3 & 245.1 & 639.1 & 194.1 & 171.4 & 637.0 & 469.0 & 163.0 & 457.1 & 615.2 & 1822.5 & 6245.8 & 53.1 & 3478.9 \\
+Skewness & 3.97 & 4.06 & 5.77 & 12.40 & 5.28 & 9.38 & 12.80 & 20.98 & 29.95 & 5.82 & 10.67 & 11.63 & 19.98 & 18.88 \\
 Min & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 & 1.0 \\
-P1 & 3.3 & 3.5 & 1.1 & 1.0 & 1.0 & 1.0 & 1.0 & 2.0 & 1.0 & 1.0 & 1.2 & 1.0 & 1.1 & 1.0 \\
-P25 & \cellcolor{yellow!25}77.5 & \cellcolor{yellow!25}121.8 & \cellcolor{yellow!25}9.3 & \cellcolor{yellow!25}5.0 & \cellcolor{yellow!25}2.4 & \cellcolor{yellow!25}4.3 & \cellcolor{yellow!25}5.6 & \cellcolor{yellow!25}21.8 & \cellcolor{yellow!25}5.8 & \cellcolor{yellow!25}6.3 & \cellcolor{yellow!25}20.5 & \cellcolor{yellow!25}5.1 & \cellcolor{yellow!25}3.9 & \cellcolor{yellow!25}2.4 \\
-P50 & 187.7 & 517.7 & 32.2 & 23.7 & 9.9 & 18.2 & 14.4 & 113.6 & 15.6 & 34.4 & 86.0 & 26.3 & 4.8 & 5.7 \\
-P75 & \cellcolor{yellow!25}429.7 & \cellcolor{yellow!25}2020.0 & \cellcolor{yellow!25}122.3 & \cellcolor{yellow!25}100.0 & \cellcolor{yellow!25}55.1 & \cellcolor{yellow!25}64.5 & \cellcolor{yellow!25}33.0 & \cellcolor{yellow!25}565.9 & \cellcolor{yellow!25}40.5 & \cellcolor{yellow!25}192.0 & \cellcolor{yellow!25}336.4 & \cellcolor{yellow!25}160.5 & \cellcolor{yellow!25}50.0 & \cellcolor{yellow!25}15.0 \\
-P99 & 2767.5 & 26432.8 & 794.2 & 686.9 & 1500.1 & 1892.3 & 266.4 & 10043.0 & 849.8 & 3440.0 & 14028.4 & 3591.1 & 1000.0 & 205.8 \\
-Max & 24143.3 & 233298.5 & 8265.6 & 20235.1 & 1501.0 & 9509.5 & 3510.7 & 110783.5 & 6710.7 & 9665.1 & 186000.0 & 9016.6 & 1248.5 & 1999.9 \\
-AR(1) & 0.52 & 0.07 & 0.28 & 0.03 & 0.21 & 0.09 & 0.03 & 0.35 & 0.06 & 0.12 & -0.01 & 0.13 & 0.32 & 0.02 \\
+P1 & 1.2 & 1.0 & 1.0 & 1.0 & 1.1 & 3.4 & 1.0 & 1.0 & 1.0 & 1.0 & 1.9 & 3.7 & 1.0 & 1.3 \\
+P25 & \cellcolor{yellow!25}3.9 & \cellcolor{yellow!25}2.4 & \cellcolor{yellow!25}5.1 & \cellcolor{yellow!25}6.0 & \cellcolor{yellow!25}9.5 & \cellcolor{yellow!25}77.5 & \cellcolor{yellow!25}5.1 & \cellcolor{yellow!25}6.2 & \cellcolor{yellow!25}4.9 & \cellcolor{yellow!25}6.3 & \cellcolor{yellow!25}22.5 & \cellcolor{yellow!25}143.0 & \cellcolor{yellow!25}2.2 & \cellcolor{yellow!25}21.6 \\
+P50 & 5.6 & 10.0 & 26.2 & 16.3 & 32.1 & 188.6 & 23.0 & 15.7 & 23.0 & 31.6 & 107.1 & 611.1 & 4.9 & 83.8 \\
+P75 & \cellcolor{yellow!25}54.3 & \cellcolor{yellow!25}56.2 & \cellcolor{yellow!25}155.2 & \cellcolor{yellow!25}42.3 & \cellcolor{yellow!25}119.5 & \cellcolor{yellow!25}432.4 & \cellcolor{yellow!25}75.0 & \cellcolor{yellow!25}34.9 & \cellcolor{yellow!25}99.0 & \cellcolor{yellow!25}163.2 & \cellcolor{yellow!25}536.9 & \cellcolor{yellow!25}2209.3 & \cellcolor{yellow!25}13.7 & \cellcolor{yellow!25}319.4 \\
+P99 & 1000.0 & 1408.7 & 3459.5 & 872.7 & 793.2 & 2804.4 & 2010.1 & 413.5 & 669.0 & 3267.4 & 8310.2 & 22747.0 & 190.3 & 13379.4 \\
+Max & 1248.5 & 1501.0 & 10914.7 & 6710.7 & 8265.6 & 24143.3 & 15116.9 & 6765.3 & 20235.1 & 11000.0 & 110783.5 & 233298.5 & 1999.9 & 186000.0 \\
 \bottomrule
 \end{tabular}

@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from core.io import fiat
+from core.io import volume
 from core.io.rawdata import group_of
 from core.render import figure
 
@@ -32,7 +32,7 @@ LABEL_PT = 11
 
 
 def shares() -> pd.DataFrame:
-    krw = fiat.daily_krw_all("upbit", START)
+    krw = volume.daily_krw_all("upbit", START)
     frame = krw[list(NAMED)].copy()
     frame["others"] = krw.drop(columns=list(NAMED)).sum(axis=1)
     monthly = frame.loc[:END].resample("MS").sum()

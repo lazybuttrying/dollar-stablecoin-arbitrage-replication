@@ -49,6 +49,7 @@ def _premium(prem: str, freq: str, span: tuple[pd.Timestamp, pd.Timestamp], venu
     else:
         lo, hi = span[0].tz_localize("UTC"), END.tz_localize("UTC")
         minutes = (fiat.dollar_minutes(venue, lo, hi) if prem == "D"
+                   else fiat.btc_premium_minutes(venue, lo, hi) if prem == "K" and venue in fiat.BTC_PRICED
                    else prices.premium_minutes(venue, prem, lo, hi)).astype(float)
         level = minutes.resample(freq).last()
         if fx_only:

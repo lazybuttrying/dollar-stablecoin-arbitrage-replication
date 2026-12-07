@@ -1,7 +1,7 @@
-"""A venue abroad's BTC with Binance and Bybit per bin, from WalletExplorer's common-input clusters
-(rawdata/onchain/btc/walletexplorer, its README names each cluster and how it was found): a transfer
-into one of the venue's clusters from a Binance or Bybit cluster less one out to them, in BTC. A
-withdrawal counts at its block, a deposit when the venue's CONFIRMATIONS are on top of it, as
+"""A venue abroad's BTC with Binance and Bybit, or with every wallet but its own, per bin, from
+WalletExplorer's common-input clusters (rawdata/onchain/flows/target=btc, its README names each
+cluster and how it was found): a transfer into one of the venue's clusters from such a wallet less one
+out to it, in BTC. A withdrawal counts at its block, a deposit when the venue's CONFIRMATIONS are on top of it, as
 `flows_binned` books Upbit's. A transfer under MIN_USD at Binance's BTC/USDT close of its minute is
 left out, as `venue_usdt` leaves out a USDT one.
 
@@ -10,7 +10,7 @@ address the corridor labels name as an exchange's (hot wallets and deposit addre
 entity, Tether and the Tether Treasury's addresses left out. The other `venue_usdt` rules stand: the
 venues' edges from fetcher's venue_usdt_flows, each minute put in BTC at Binance's BTC/USDT close,
 a transfer or a minute's net under MIN_USD a zero. Upbit's Tron side is its wallets' transfers
-(`upbit_usdt_flows/transfers`), its Ethereum side `upbit_usdt_eth_flows/edges`.
+(`venue=upbit/chain=tron/transfers`), its Ethereum side `venue=upbit/chain=ethereum/edges`.
 
 A venue's USDT reserve at the start of each bin, in USDT: Arkham's hot + cold level at that UTC
 midnight (`onchain._reserve_balance`) plus the venue's own wallets' net inflow since, Tether Treasury's
@@ -31,24 +31,44 @@ from core.io.corridors import MIN_USD
 from core.io.rawdata import rawdata_root
 
 
-FOLDER = "onchain/btc/walletexplorer"
+FOLDER = "onchain/flows/target=btc"
 COUNTERPARTIES = ("Binance", "Bybit")
 # Each venue's BTC deposit confirmations, read 2026-11-09 and counted as blocks on top of the
 # deposit's own, as Upbit's are: Bitso's fee pages "3 Confirmaciones" (its help centre still says 4),
 # BtcTurk's help desk "1 madenci onayı" (edited 2026-07-14), MAX's public /api/v3/currencies
-# `deposit_confirmations`. None states its own processing time after them, so none is added.
-CONFIRMATIONS = {"Bitso": 3, "BtcTurk": 1, "MAX": 3}
+# `deposit_confirmations`. None states its own processing time after them, so none is added. Read
+# 2026-12-05: Kraken's "Cryptocurrency deposit processing times" (support.kraken.com, dated 2026-10-22)
+# "Bitcoin (BTC) | 3 Confirmations"; Foxbit's help centre "duas confirmações" (edited 2025-03-28) and its
+# /rest/v3/currencies `min_to_confirm` "2"; Bitkub's official API docs (rest-v4.md) BTC `min_confirm` 3,
+# as its Thai help page, though an English one says 6. Read 2026-12-07: CoinDCX's public
+# api.coindcx.com/api/v1/currencies BTC `confirmations` 2; VALR's help article 360029561452 "Bitcoin (BTC) -
+# 2 confirmations" in every copy to Wayback 20220928132751 (no count printed since 20221210031313), its last
+# published count, as its ether's 15 in venue_usdt. Indodax prints none outside the logged-in deposit
+# screen, so its clusters stay unread.
+CONFIRMATIONS = {"bitso": 3, "btcturk": 1, "max": 3, "kraken": 3, "foxbit": 2, "bitkub": 3, "coindcx": 2,
+                 "valr": 2}
+
+
+def _venue(venue: str):
+    return rawdata_root() / FOLDER / f"venue={venue}"
 
 
 @functools.cache
-def _clusters() -> pd.DataFrame:
-    """`cluster`, `entity`, `role`: `venue` for a venue's own wallets, `counterparty` otherwise."""
-    return pd.read_csv(rawdata_root() / FOLDER / "clusters.csv", dtype=str)
+def _peers(entities: tuple[str, ...]) -> frozenset[str]:
+    """The clusters of `entities` among the counterparties every venue trades with."""
+    frame = pd.read_csv(rawdata_root() / FOLDER / "counterparties.csv", dtype=str)
+    return frozenset(frame.loc[frame["entity"].isin(entities), "cluster"])
 
 
 @functools.cache
-def _txs() -> pd.DataFrame:
-    return pd.read_parquet(rawdata_root() / FOLDER / "txs.parquet")
+def _own(venue: str) -> frozenset[str]:
+    return frozenset(pd.read_csv(_venue(venue) / "clusters.csv", dtype=str)["cluster"])
+
+
+@functools.lru_cache(maxsize=2)
+def _txs(venue: str) -> pd.DataFrame:
+    return pd.read_parquet(_venue(venue) / "chain=bitcoin" / "txs.parquet",
+                           columns=["time", "type", "counterparty", "btc"])
 
 
 @functools.cache
@@ -70,17 +90,17 @@ def _credited(times: pd.Series, n: int) -> pd.Series:
 
 
 def has(venue: str) -> bool:
-    return bool(((_clusters()["entity"] == venue) & (_clusters()["role"] == "venue")).any())
+    """Whether `net_in_binned` reads the venue: its clusters on file and its confirmations known."""
+    return venue in CONFIRMATIONS and (_venue(venue) / "chain=bitcoin" / "txs.parquet").is_file()
 
 
 @functools.lru_cache(maxsize=8)
-def net_in_binned(venue: str, freq: str) -> pd.Series:
-    """In less out with Binance and Bybit per UTC `freq` bin in BTC, tz-naive, on every bin from the
-    first transfer's to the last's."""
-    c = _clusters()
-    peers = set(c.loc[(c["role"] == "counterparty") & c["entity"].isin(COUNTERPARTIES), "cluster"])
-    tx = _txs()
-    tx = tx[(tx["venue"] == venue) & tx["counterparty"].isin(peers)]
+def net_in_binned(venue: str, freq: str, counterparties: tuple[str, ...] | None = COUNTERPARTIES) -> pd.Series:
+    """In less out with `counterparties`' clusters, or with every cluster but the venue's own with None,
+    per UTC `freq` bin in BTC, tz-naive, on every bin from the first transfer's to the last's."""
+    tx = _txs(venue)
+    tx = (tx[~tx["counterparty"].isin(_own(venue))] if counterparties is None
+          else tx[tx["counterparty"].isin(_peers(counterparties))])
     received = tx["type"] == "received"
     qty = tx["btc"].where(received, -tx["btc"])
     when = tx["time"].dt.as_unit("ns").where(~received, _credited(tx["time"], CONFIRMATIONS[venue]))
@@ -95,8 +115,8 @@ def net_in_binned(venue: str, freq: str) -> pd.Series:
 
 
 LABELS = "onchain/labels/corridor_address_labels.parquet"
-UPBIT_TRON = "onchain/stablecoin/upbit_usdt_flows"
-UPBIT_ETH = "onchain/stablecoin/upbit_usdt_eth_flows/edges.parquet"
+UPBIT_TRON = rawdata.FLOWS.format(venue="upbit", chain="tron")
+UPBIT_ETH = f"{rawdata.FLOWS.format(venue='upbit', chain='ethereum')}/edges.parquet"
 SELF = {"bitso": {"Bitso"}, "btcmarkets": {"BTC Markets"}, "btcturk": {"BtcTurk"}, "coinsph": {"Coins.ph"},
         "hashkey": {"HashKey Exchange"}, "max": {"MaiCoin", "MAX"}, "valr": {"VALR"}, "upbit": {"Upbit"}}
 
@@ -137,7 +157,7 @@ def _upbit_eth() -> pd.DataFrame:
 def _venue_edges(venue: str) -> pd.DataFrame:
     parts = []
     for chain in venue_usdt.VENUES[venue]:
-        path = venue_usdt.EDGES.get(chain, venue_usdt.OTHER_CHAIN).format(venue=venue, chain=chain)
+        path = venue_usdt.EDGES.format(venue=venue, chain=chain)
         e = pd.read_parquet(rawdata_root() / path, columns=["ts_utc", "counterparty", "usdt"])
         parts.append(pd.DataFrame({"ts": e["ts_utc"].dt.tz_convert(None), "counterparty": e["counterparty"],
                                    "qty": -e["usdt"], "chain": chain}))

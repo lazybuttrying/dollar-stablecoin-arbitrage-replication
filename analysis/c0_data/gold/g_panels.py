@@ -1,23 +1,25 @@
-"""Gold: the panels slides_dollar's tables are estimated on, each built by the call its script makes
+"""Gold: the panels papers_dollar's regression tables are estimated on, each built by the call its script makes
 and saved as output/gold/<name>.parquet, beside manifest.json with each panel's rows, span and
 columns; a parquet no panel names any more is removed. Nothing reads them back; `--check` rebuilds
 every panel and names any that no longer matches, so a panel older than the code shows. Matching
 allows 1e-9 of each float column's largest value (TOL): parallel sums over the trade ticks differ in
 the last bits from run to run.
 
-  upbit_netbuy_daily      t_netside_premium_corr's (Tables 1, A6): each crypto's daily NetBuy in BTC
-                          at Upbit, NaN outside its book's span, beside K
-  upbit_kimchi_10min      t_target_legs_kimchi_regime's design (Tables 2, 3)
-  upbit_dollar_10min      t_target_legs_dollar_regime's design (Table 4)
-  upbit_gross_10min       its design beside each crypto's In and Out (its _inflow table)
-  upbit_netside_10min     t_target_legs_dollar_netside's Upbit frame (its _books table)
-  coinbase_netside_10min  the same runner's Coinbase USDT/USD frame (its _books table)
-  dollar_share_10min      t_dollar_share's K and D per currency (Table 5), long: `currency` beside
+  upbit_netbuy_daily      t_netside_premium_corr's (Table 2): each crypto's daily NetBuy in BTC at
+                          Upbit, NaN outside its book's span, beside K
+  upbit_kimchi_10min      t_target_legs_kimchi_regime's design (Table 4)
+  upbit_dollar_10min      t_target_legs_dollar_regime's design (Table 5)
+  upbit_gross_10min       its design beside each crypto's In and Out (Table A8)
+  dollar_share_10min      t_dollar_share's K and D per currency (Table 6), long: `currency` beside
                           the bin, a bin kept where either premium's books trade
-  exchange_10min          t_target_legs_dollar_netside_exchange's frames (Tables 6, A4), long: `book`
+  exchange_netbuy_10min   t_target_legs_netbuy_exchange's K frames (Table 7) beside each NetBuy
+                          before clipping, raw_NBuy_<c> (Table 6's Panel B), long: `book` beside
+                          the bin
+  exchange_10min          t_target_legs_dollar_netside_exchange's frames (Table 9), long: `book`
                           beside the bin
-  exchange_gross_10min    the same beside each exchange's USDT In and Out (its _inflow table)
-  exchange_fx_open_10min  the same on the bins USD/fiat prints in (Table A5)
+  exchange_gross_10min    the same beside each exchange's USDT In and Out (Table A10)
+  upbit_netside_10min     t_target_legs_dollar_netside's Upbit frame (Table A3)
+  coinbase_netside_10min  the same runner's Coinbase USDT/USD frame (Table A3)
 
     ./py analysis/c0_data/gold/g_panels.py [--check]
 """
@@ -34,6 +36,7 @@ from analysis.c3_border.close import t_target_legs_dollar_netside as netside_boo
 from analysis.c3_border.close import t_target_legs_dollar_netside_exchange as exchange
 from analysis.c3_border.close import t_target_legs_dollar_regime as dollar_regime
 from analysis.c3_border.close import t_target_legs_kimchi_regime as kimchi_regime
+from analysis.c3_border.close import t_target_legs_netbuy_exchange as netbuy
 from analysis.c3_border.flows import t_netside_premium_corr as netside_corr
 from core.io.prices import premium_daily
 
@@ -54,6 +57,13 @@ def _share() -> pd.DataFrame:
     return pd.concat(frames).dropna(how="all", subset=["K", "D"])[["currency", "K", "D"]]
 
 
+def _netbuy() -> dict[str, pd.DataFrame]:
+    """Table 7's K frames, each NetBuy's raw value on the frame's bins beside its clipped leg."""
+    return {book: frame.assign(**{f"raw_{key}": netbuy.raw_net_buy(book, c).reindex(frame.index)
+                                  for c, (_, key) in netbuy.LEGS.items() if key in frame})
+            for book, frame in netbuy.frames().items()}
+
+
 def _long(frames: dict[str, pd.DataFrame]) -> pd.DataFrame:
     long = pd.concat([frame.assign(book=book) for book, frame in frames.items()])
     return long[["book", *long.columns.drop("book")]]
@@ -69,11 +79,10 @@ def panels() -> dict[str, pd.DataFrame]:
             "upbit_netside_10min": netside_books.upbit(winsor=True),
             "coinbase_netside_10min": netside_books.abroad("coinbase_usd", winsor=True),
             "dollar_share_10min": _share(),
+            "exchange_netbuy_10min": _long(_netbuy()),
             "exchange_10min": _long(books),
             "exchange_gross_10min": _long({book: exchange.with_sides(book, frame)
-                                           for book, frame in books.items()}),
-            "exchange_fx_open_10min": _long({book: exchange.frame(book, fx_print=True)
-                                             for book in books})}
+                                           for book, frame in books.items()})}
 
 
 # Of each float column's largest value, not of each cell: a net (buy less sell) near zero keeps the

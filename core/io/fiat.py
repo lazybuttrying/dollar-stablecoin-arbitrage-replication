@@ -5,10 +5,7 @@ Each USDT/fiat book D and NetSide are read from, by id: the venue where it trade
 `<venue>_<fiat>` where it trades several. A book's price and taker sides come from the lake's
 `trades_minutely` (`ticks`, the book's name there) or its one-minute `candles`, whose NetSide is
 2 x taker_buy less volume. Binance's EUR book has the euro as its base: its price is inverted, and a
-taker's euro buy is a USDT sell. A USD book needs no FX: its D is its price alone.
-
-A venue's KRW trading volume per crypto, from the lake's one-minute `candles`; other fiat books'
-volume per venue from their daily or hourly ones, or from the WP panel's daily books."""
+taker's euro buy is a USDT sell. A USD book needs no FX: its D is its price alone."""
 from __future__ import annotations
 
 import functools
@@ -23,7 +20,7 @@ from core.io.rawdata import rawdata_root
 
 
 WP_DATA = "price/wp_data.parquet"
-BTC_BOOKS = "BTC_past"
+WP_BTC = "BTC_past"
 FX = "price/fx/fx-investingdotcom.parquet"
 USD_BENCHMARK = "COINBASE"
 # One exchange per currency, the deepest local book on file.
@@ -42,7 +39,7 @@ BARCHART_HOURLY = "price/fx/fx-barchart-hourly.parquet"
 @functools.lru_cache(maxsize=1)
 def _books() -> pd.DataFrame:
     books = pd.read_parquet(rawdata_root() / WP_DATA, columns=["time", "close", "currency", "Exchange"],
-                            filters=[("dataset", "==", BTC_BOOKS)])
+                            filters=[("dataset", "==", WP_BTC)])
     books["date"] = pd.to_datetime(books["time"], utc=True).dt.tz_convert(None).dt.floor("D")
     return books
 
@@ -129,12 +126,36 @@ BOOKS = {"upbit": Book("upbit", "KRW"), "bithumb": Book("bithumb", "KRW"),
          "foxbit_brl": Book("foxbit", "BRL"), "coinsph_php": Book("coinsph", "PHP"),
          "hashkey_hkd": Book("hashkey", "HKD"), "indodax_idr": Book("indodax", "IDR"),
          "bitkub_thb": Book("bitkub", "THB"), "coindcx_inr": Book("coindcx", "INR")}
+# Bitcoin's book beside an exchange's USDT book, its price and taker sides. MAX's, Coins.ph's and
+# Foxbit's sides from candles; BTC Markets', Bitso MXN's and Coinbase GBP's price from candles.
+BTC_BOOKS = {"max": Book("max", "TWD", "TWD-BTC"), "coinsph_php": Book("coinsph", "PHP"),
+             "kraken_eur": Book("kraken", "EUR", "EUR-BTC", tick_price=True),
+             "bitso_brl": Book("bitso", "BRL", "BRL-BTC", tick_price=True), "foxbit_brl": Book("foxbit", "BRL"),
+             "coinbase_eur": Book("coinbase", "EUR", "EUR-BTC", tick_price=True),
+             "btcmarkets_aud": Book("btcmarkets", "AUD", "AUD-BTC"), "bitso_mxn": Book("bitso", "MXN", "MXN-BTC"),
+             "coinbase_gbp": Book("coinbase", "GBP", "GBP-BTC"),
+             "valr_zar": Book("valr", "ZAR", "ZAR-BTC", tick_price=True)}
+# Ether's and XRP's books, where the exchange keeps their taker sides; Coinbase's XRP/GBP was delisted
+# 2021-01-19, so Coinbase GBP carries ether alone. Foxbit's from candles.
+ALT_BOOKS = {crypto: {"max": Book("max", "TWD", f"TWD-{crypto.upper()}"), "coinsph_php": Book("coinsph", "PHP"),
+                      "kraken_eur": Book("kraken", "EUR", f"EUR-{crypto.upper()}"),
+                      "coinbase_eur": Book("coinbase", "EUR", f"EUR-{crypto.upper()}"),
+                      "btcmarkets_aud": Book("btcmarkets", "AUD", f"AUD-{crypto.upper()}"),
+                      "bitso_mxn": Book("bitso", "MXN", f"MXN-{crypto.upper()}"),
+                      "bitso_brl": Book("bitso", "BRL", f"BRL-{crypto.upper()}"), "foxbit_brl": Book("foxbit", "BRL"),
+                      "valr_zar": Book("valr", "ZAR", f"ZAR-{crypto.upper()}"),
+                      **({"coinbase_gbp": Book("coinbase", "GBP", "GBP-ETH")} if crypto == "eth" else {})}
+             for crypto in ("eth", "xrp")}
+# Every exchange with a bitcoin price on file beside its USDT book, for K alone: BTC_BOOKS and those
+# whose bitcoin candles carry no taker side.
+BTC_PRICED = {**BTC_BOOKS, "btcturk": Book("btcturk", "TRY"), "indodax_idr": Book("indodax", "IDR"),
+              "bitkub_thb": Book("bitkub", "THB"), "coindcx_inr": Book("coindcx", "INR")}
 
 
-def _pair(book: Book) -> tuple[str, str]:
+def _pair(book: Book, asset: str = "usdt") -> tuple[str, str]:
     """The candles' (asset, quote)."""
     fiat = book.fiat.lower()
-    return (fiat, "usdt") if book.fiat_base else ("usdt", fiat)
+    return (fiat, asset) if book.fiat_base else (asset, fiat)
 
 
 def usdt_minutes(book_id: str, lo: pd.Timestamp, hi: pd.Timestamp) -> pd.Series:
@@ -162,14 +183,14 @@ def fx_printed(fiat: str, index: pd.DatetimeIndex, freq: str) -> np.ndarray:
     return index.isin(bins if index.tz is not None else bins.tz_convert(None))
 
 
-def _book_minutes(book_id: str, tick: str, candle: str, lo: pd.Timestamp | None = None) -> pd.Series:
-    """`tick` over the book's ticks, or `candle` over its one-minute candles, per UTC minute with a
-    trade before STOP (from `lo` where given), tz-naive, a minute's last row kept."""
-    book = BOOKS[book_id]
+def _book_minutes(book: Book, tick: str, candle: str, lo: pd.Timestamp | None = None,
+                  asset: str = "usdt") -> pd.Series:
+    """`tick` over the book's ticks, or `candle` over its one-minute `asset` candles, per UTC minute
+    with a trade before STOP (from `lo` where given), tz-naive, a minute's last row kept."""
     if book.ticks:
         table, at, where, value = "trades_minutely", "minute", f"book = '{book.ticks}'", tick
     else:
-        asset, quote = _pair(book)
+        asset, quote = _pair(book, asset)
         table, at, value = "candles", "ts", candle
         where = f"asset = '{asset}' and quote = '{quote}' and freq = '1min'"
     since = f" and {at} >= '{lo.isoformat()}'" if lo is not None else ""
@@ -182,91 +203,51 @@ def _book_minutes(book_id: str, tick: str, candle: str, lo: pd.Timestamp | None 
 
 def net_side_minutes(book_id: str) -> pd.Series:
     """USDT taker buy less taker sell per UTC minute with a trade before STOP, tz-naive."""
-    net = _book_minutes(book_id, "buy_qty - sell_qty", "-(2 * taker_buy - volume) * close"
+    net = _book_minutes(BOOKS[book_id], "buy_qty - sell_qty", "-(2 * taker_buy - volume) * close"
                         if BOOKS[book_id].fiat_base else "2 * taker_buy - volume")
     if net.isna().all():
         raise ValueError(f"no taker sides for {book_id!r}")
     return net
 
 
+def crypto_net_side_minutes(book_id: str, crypto: str) -> pd.Series:
+    """The crypto's taker buy less taker sell in its own units per UTC minute with a trade before
+    STOP, tz-naive, on its book beside the USDT book `book_id` (`BTC_BOOKS`, `ALT_BOOKS`)."""
+    book = BTC_BOOKS[book_id] if crypto == "btc" else ALT_BOOKS[crypto][book_id]
+    return _book_minutes(book, "buy_qty - sell_qty", "2 * taker_buy - volume", asset=crypto)
+
+
+def net_quote_minutes(book_id: str, crypto: str) -> pd.Series:
+    """The crypto's taker buy less taker sell in the book's fiat per UTC minute with a trade before
+    STOP, tz-naive, on USDT's book `book_id` or the crypto's beside it (`ALT_BOOKS`): the ticks'
+    quote, or the candles' net at their close."""
+    book = BOOKS[book_id] if crypto == "usdt" else ALT_BOOKS[crypto][book_id]
+    return _book_minutes(book, "buy_quote - sell_quote", "-(2 * taker_buy - volume)" if book.fiat_base
+                         else "(2 * taker_buy - volume) * close", asset=crypto)
+
+
+def btc_minutes(book_id: str, lo: pd.Timestamp, hi: pd.Timestamp) -> pd.Series:
+    """Bitcoin's one-minute price in [lo, min(hi, STOP)), UTC, in fiat per BTC, on the `BTC_PRICED`
+    book beside `book_id`."""
+    book, hi = BTC_PRICED[book_id], min(hi, STOP)
+    return (rawdata.last_prices(book.venue, book.ticks, lo, hi) if book.tick_price
+            else prices.bars("btc", book.fiat.lower(), book.venue, "1min", lo, hi))
+
+
+def btc_premium_minutes(book_id: str, lo: pd.Timestamp, hi: pd.Timestamp) -> pd.Series:
+    """K in bp on the minutes in [lo, min(hi, STOP)) bitcoin trades on the `BTC_PRICED` book beside
+    `book_id`: its BTC/fiat over Binance's BTC/USDT at USD/fiat, as `prices.crypto_premium_minutes`
+    takes Upbit's."""
+    local, hi, fiat = btc_minutes(book_id, lo, hi), min(hi, STOP), BTC_PRICED[book_id].fiat
+    offshore = prices.minutes("btc", "usdt", "binance", lo, hi) * prices.fx_minutes(lo, hi, fiat)
+    return ((local / offshore.reindex(local.index) - 1.0) * 1e4).dropna()
+
+
 def daily_volume(book_id: str, lo: pd.Timestamp, hi: pd.Timestamp) -> pd.Series:
     """USDT traded per UTC day with a trade in [lo, min(hi, STOP)), tz-naive, from the minutes
     NetSide reads: the ticks' buys and sells, or the candles' volume (the fiat's at its close where
     the fiat is the base)."""
-    usdt = _book_minutes(book_id, "buy_qty + sell_qty",
+    usdt = _book_minutes(BOOKS[book_id], "buy_qty + sell_qty",
                          "volume * close" if BOOKS[book_id].fiat_base else "volume", lo)
     usdt = usdt[usdt.index < hi.tz_convert(None)]
     return usdt.groupby(usdt.index.floor("D")).sum()
-
-
-# The WP panel's exchange names that are not the lake's venue in upper case.
-WP_VENUE = {"CRYPTODOTCOM": "cryptocom"}
-
-
-def weekly_krw(crypto: str, venue: str, since: str) -> pd.Series:
-    """KRW traded per UTC week (Monday start, labelled by it) from `since` on, the week still
-    running at the book's last minute dropped. A minute whose `quote_volume` is empty, Bithumb's
-    ETH, XRP, DOGE and TRX before 2024 and Upbit's LINK in 2023, takes volume x close, within
-    0.5% of `quote_volume` where both exist."""
-    book = prices._book(crypto, "krw", venue)
-    frame = rawdata.sql(f"""
-        select date_trunc('week', ts) monday,
-               sum(coalesce(quote_volume, volume * close)) krw, max(max(ts)) over () last_minute
-        from lake.candles
-        where {book} and freq = '1min' and ts >= '{since}' group by 1 order by 1""").df()
-    if frame.empty:
-        raise FileNotFoundError(f"no one-minute book for {crypto}/krw/{venue}")
-    monday = pd.DatetimeIndex(frame["monday"]).tz_convert(None)
-    last = pd.DatetimeIndex(frame["last_minute"]).tz_convert(None)[0]
-    complete = monday + pd.Timedelta(days=7, minutes=-1) <= last
-    return pd.Series(frame["krw"].values, index=monday)[complete]
-
-
-def daily_krw_all(venue: str, since: str) -> pd.DataFrame:
-    """KRW traded per UTC day, one column per crypto the venue holds a one-minute KRW book for, from
-    `since` on, the day still running at the lake's last minute dropped; minutes as in `weekly_krw`."""
-    frame = rawdata.sql(f"""
-        select date_trunc('day', ts) midnight, asset, sum(coalesce(quote_volume, volume * close)) krw,
-               max(max(ts)) over () last_minute
-        from lake.candles
-        where venue = '{venue}' and quote = 'krw' and freq = '1min' and ts >= '{since}'
-        group by 1, 2""").df()
-    last = pd.DatetimeIndex(frame["last_minute"]).tz_convert(None)[0]
-    frame["midnight"] = pd.DatetimeIndex(frame["midnight"]).tz_convert(None)
-    frame = frame[frame["midnight"] + pd.Timedelta(days=1, minutes=-1) <= last]
-    return frame.pivot(index="midnight", columns="asset", values="krw").fillna(0.0)
-
-
-def daily_venues(asset: str, quote: str, venues: tuple[str, ...], since: str, until: str,
-                 freq: str = "daily") -> pd.DataFrame:
-    """`quote` traded per UTC day on each venue's `asset`/`quote` book in [since, until), volume x
-    close summed over its `freq` bars, one column per venue in `venues`' order; a day a venue held
-    no book is a zero."""
-    names = ", ".join(f"'{v}'" for v in venues)
-    frame = rawdata.sql(f"""
-        select date_trunc('day', ts) ts, venue, sum(volume * close) traded from lake.candles
-        where asset = '{asset}' and quote = '{quote}' and freq = '{freq}' and venue in ({names})
-          and ts >= '{since}' and ts < '{until}'
-        group by 1, 2""").df()
-    missing = set(venues) - set(frame["venue"])
-    if missing:
-        raise FileNotFoundError(f"no {freq} {asset}/{quote} book for {sorted(missing)}")
-    frame["ts"] = pd.DatetimeIndex(frame["ts"]).tz_convert(None)
-    return frame.pivot(index="ts", columns="venue", values="traded").reindex(columns=list(venues)).fillna(0.0)
-
-
-def daily_wp_venues(asset: str, fiat: str, venues: tuple[str, ...], since: str, until: str) -> pd.DataFrame:
-    """`fiat` traded per UTC day on each venue's `asset`/`fiat` book in the WP panel (CryptoCompare's
-    daily books, to 2025-09) in [since, until), volume x close, columns as in `daily_venues`; the
-    panel's datasets repeat some books' days, each kept once."""
-    rows = pd.read_parquet(rawdata_root() / WP_DATA, columns=["date", "close", "volume", "Exchange"],
-                           filters=[("Pair", "==", asset.upper()), ("currency", "==", f"{fiat.upper()}-FX")])
-    rows = rows[(rows["date"] >= since) & (rows["date"] < until)].drop_duplicates(["Exchange", "date"])
-    rows["venue"] = rows["Exchange"].map(lambda name: WP_VENUE.get(name, name.lower()))
-    missing = set(venues) - set(rows["venue"])
-    if missing:
-        raise FileNotFoundError(f"no {asset}/{fiat} book in the WP panel for {sorted(missing)}")
-    rows["traded"] = rows["volume"] * rows["close"]
-    frame = rows.pivot(index="date", columns="venue", values="traded")
-    frame.index = pd.DatetimeIndex(frame.index)
-    return frame.reindex(columns=list(venues)).fillna(0.0)
