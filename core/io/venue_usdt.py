@@ -22,7 +22,7 @@ import pandas as pd
 
 from core.io import fiat, flows_binned as FB, prices, rawdata
 from core.io.corridors import MIN_USD
-from core.io.rawdata import rawdata_root
+from core.io.rawdata import SAMPLE, rawdata_root
 
 # Each venue's chains where Arkham shows it holding USDT, largest first by its wallets' USDT in plus out
 # 2024-06..2026-08 (Table A8, `t_usdt_chains`, which checks the order); the reserve level and the chain
@@ -45,8 +45,6 @@ VENUES = {"btcturk": ("tron", "avalanche", "ethereum", "bsc", "arbitrum_one"),
           "coindcx": ("bsc", "tron", "ethereum"), "bithumb": ("tron", "ethereum"),
           "kraken": ("ethereum", "tron", "polygon")}
 TOP = 3
-# The months fetcher's deposit pulls span (Dagster's usdt_deposits_<chain> partitions).
-SAMPLE = pd.period_range("2024-06", "2026-08", freq="M")
 # A chain read only before a date: CoinDCX's 13 self-disclosed Tron wallets go quiet from 2026-02
 # while its Ethereum and BNB Chain flows run on, and Arkham holds CoinDCX Tron addresses no list
 # names, so its Tron counts through January 2026.

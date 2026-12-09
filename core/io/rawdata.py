@@ -239,12 +239,23 @@ def multi_level(crypto: str, months: pd.PeriodIndex, min_depth_bp: float) -> pd.
 USDT_FLOWS = "onchain/flows/target=usdt"
 FLOWS = USDT_FLOWS + "/venue={venue}/chain={chain}"
 DEPOSITS = "onchain/deposits/target={target}/currency=*/venue={venue}/chain={chain}/year=*/month=*/{name}.parquet"
+# The months of deposit pulls the panels span (Dagster's usdt_deposits_<chain> partitions).
+SAMPLE = pd.period_range("2024-06", "2026-08", freq="M")
+# A pull reaches back up to 35 days before a sweep (fetcher's LOOKBACK), so a month swept that long
+# after SAMPLE still holds arrivals from inside it. Months after READ hold none; reading them would let
+# a later pull reclassify deposit addresses (`reaching`) and move SAMPLE's NetIn.
+READ = pd.period_range(SAMPLE[0], (SAMPLE[-1].end_time + pd.Timedelta(days=35)).to_period("M"), freq="M")
+
+
+def _month(path: pathlib.Path) -> pd.Period:
+    return pd.Period(f"{path.parent.parent.name[5:]}-{path.parent.name[6:]}", "M")
 
 
 def months(venue: str, chain: str, name: str, columns: list[str] | None = None,
            target: str = "usdt") -> pd.DataFrame | None:
-    """The venue's `name` file of every month pulled on the chain, stacked; None if none was."""
-    files = sorted(rawdata_root().glob(DEPOSITS.format(target=target, venue=venue, chain=chain, name=name)))
+    """The venue's `name` file of every READ month pulled on the chain, stacked; None if none was."""
+    files = sorted(f for f in rawdata_root().glob(DEPOSITS.format(target=target, venue=venue, chain=chain, name=name))
+                   if _month(f) in READ)
     if not files:
         return None
     return pd.concat([pd.read_parquet(f, columns=columns) for f in files], ignore_index=True)
@@ -253,7 +264,7 @@ def months(venue: str, chain: str, name: str, columns: list[str] | None = None,
 def pulled(venue: str, chain: str, target: str = "usdt") -> set[pd.Period]:
     """The months whose deposits the venue has on file on the chain."""
     files = rawdata_root().glob(DEPOSITS.format(target=target, venue=venue, chain=chain, name="deposits"))
-    return {pd.Period(f"{f.parent.parent.name[5:]}-{f.parent.name[6:]}", "M") for f in files}
+    return {_month(f) for f in files}
 
 
 def reaching(found: pd.DataFrame, target: str = "usdt") -> pd.Series:

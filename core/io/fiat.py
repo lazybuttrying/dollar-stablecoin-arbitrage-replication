@@ -21,14 +21,12 @@ from core.io.rawdata import rawdata_root
 
 WP_DATA = "price/wp_data.parquet"
 WP_BTC = "BTC_past"
-FX = "price/fx/fx-investingdotcom.parquet"
 USD_BENCHMARK = "COINBASE"
 # One exchange per currency, the deepest local book on file.
 EXCHANGE = {"AUD": "BTCMARKETS", "BRL": "MERCADOBITCOIN", "EUR": "KRAKEN", "GBP": "COINBASE",
             "KRW": "BITHUMB", "PHP": "COINSPRO", "TRY": "BTCTURK"}
-# The WP panel stops at 2025-09; KRW and EUR read their exchanges' own daily books and Barchart's
-# rates instead, which run into 2026. Its investing.com rates also carry each currency's last
-# quote forward to the latest currency's end, so KRW's would sit flat through 2026.
+# The WP panel stops at 2025-09; KRW and EUR read their exchanges' own daily books instead, which
+# run into 2026. Every currency is priced at Barchart's rate.
 DIRECT = {"KRW": "bithumb", "EUR": "kraken"}
 # Own books read from their hourly closes on UTC days: Bithumb's daily book closes on the KST day,
 # nine hours off the rate and the USD leg; BtcTurk and MAX hold minute books only.
@@ -50,15 +48,6 @@ def _close(currency: str, exchange: str) -> pd.Series:
     return rows.groupby("date")["close"].last()
 
 
-@functools.lru_cache(maxsize=1)
-def _fx() -> pd.DataFrame:
-    fx = pd.read_parquet(rawdata_root() / FX)
-    fx["date"] = pd.to_datetime(fx["time"]).dt.floor("D")
-    wide = (fx.sort_values("date").drop_duplicates(["date", "currency"], keep="last")
-            .pivot(index="date", columns="currency", values="close"))
-    return wide.reindex(pd.date_range(wide.index.min(), wide.index.max(), freq="D")).ffill()
-
-
 def _direct_close(fiat: str, exchange: str) -> pd.Series:
     if exchange in HOURLY:
         hourly = prices.hourly("btc", fiat, exchange)
@@ -74,14 +63,15 @@ def _direct_close(fiat: str, exchange: str) -> pd.Series:
 
 
 def _barchart_daily(currency: str) -> pd.Series:
-    """The rate's last hourly close of each UTC day, local currency per USD."""
-    if currency == "KRW":
-        hourly = prices.fx_hourly()
-    else:
+    """Barchart's rate at the last hourly close of each UTC day, local currency per USD: EUR's from
+    its hourly bars, every other currency's from the lake's hourly rate."""
+    if currency == "EUR":
         rates = pd.read_parquet(rawdata_root() / BARCHART_HOURLY,
                                 columns=["timestamp", "close", "currency"],
                                 filters=[("currency", "==", currency)])
         hourly = rates.set_index("timestamp")["close"]
+    else:
+        hourly = prices.fx_hourly(currency)
     return hourly.groupby(hourly.index.tz_convert(None).floor("D")).last()
 
 
@@ -91,11 +81,10 @@ def premium_daily(currency: str, exchange: str | None = None) -> pd.Series:
     EXCHANGE's."""
     exchange = exchange or DIRECT.get(currency) or EXCHANGE[currency]
     if exchange.islower():
-        fx = _barchart_daily(currency) if currency in DIRECT else _fx()[currency]
-        parts = (_direct_close(currency.lower(), exchange), fx,
+        parts = (_direct_close(currency.lower(), exchange), _barchart_daily(currency),
                  _direct_close("usd", USD_BENCHMARK.lower()))
     else:
-        parts = (_close(f"{currency}-FX", exchange), _fx()[currency], _close("USD", USD_BENCHMARK))
+        parts = (_close(f"{currency}-FX", exchange), _barchart_daily(currency), _close("USD", USD_BENCHMARK))
     frame = pd.concat(parts, axis=1, keys=["local", "fx", "usd"], sort=True).dropna()
     return (frame["local"] / frame["fx"] / frame["usd"] - 1).rename(currency)
 

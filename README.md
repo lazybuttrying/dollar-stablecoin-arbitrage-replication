@@ -47,7 +47,7 @@ the paper's, line by line.
 
 The first run creates a local environment in `.venv`, installs `requirements.txt`, and downloads
 the gold panels (482 MB) from this repository's
-[v1.3 release](https://github.com/lazybuttrying/dollar-stablecoin-arbitrage-replication/releases/tag/v1.3).
+[v1.4 release](https://github.com/lazybuttrying/dollar-stablecoin-arbitrage-replication/releases/tag/v1.4).
 The tables themselves take about 15 seconds and under 1 GB of memory. A successful run ends with nine
 lines starting with `same`; a table that differs prints `DIFFERS` and its differing lines, and the
 script exits with code 1.
