@@ -106,11 +106,12 @@ def frame(prem: str, book: str, cryptos: tuple[str, ...], fee: bool = True) -> p
 
 
 def table(frames: dict[str, pd.DataFrame], cryptos: tuple[str, ...], lag_sign: int,
-          score: dict[str, float]) -> pd.DataFrame:
+          score: dict[str, float], shaded: tuple[str, ...] = CRYPTOS) -> pd.DataFrame:
     """One of Table 3's columns, the bins with the lagged change of `lag_sign`'s side of zero (0 every
     bin), one column per book under its capital-control group (`score`) and the exchange table's head,
     the NetBuys in one fit with Table 3's controls, a book fitting the NetBuys its frame carries; a
-    NetBuy's cell shaded where it raises the premium significantly, a row no column fills dropped."""
+    `shaded` crypto's NetBuy cell shaded where it raises the premium significantly, a row no column
+    fills dropped."""
     legs = tuple(LEGS[c] for c in cryptos)
     heads = pd.MultiIndex.from_tuples(
         [(exchange.group(score[book]), tex.bold_code(BOOKS[book].fiat), f"({NAMES[BOOKS[book].venue]})")
@@ -126,17 +127,18 @@ def table(frames: dict[str, pd.DataFrame], cryptos: tuple[str, ...], lag_sign: i
                      target.N_ROW: count(res), target.R2_ROW: f"{res.rsquared_adj:+.3f}"})
     body = pd.DataFrame(cols, index=heads).T.reindex(rows).fillna("")
     return tex.shade_significant([("", body[(body != "").any(axis=1)])],
-                                 frozenset(name for name, _ in legs), "+")[0][1]
+                                 frozenset(LEGS[c][0] for c in shaded), "+")[0][1]
 
 
 def write(frames: dict[str, pd.DataFrame], cryptos: tuple[str, ...], name: str) -> None:
     """Table 3's column (1) as `<name>_full_slide`; its columns (2) and (3), after a fall and after a
     rise, as one table's two panels, `<name>_lags_slide` (user, 2026-12-04). The columns grouped by
-    capital control, a rule between groups, no row of scores (user, 2026-12-06)."""
+    capital control, a rule between groups, no row of scores (user, 2026-12-06); the full table
+    shades USDT's row alone (user, 2026-12-08)."""
     group, score = group_of(__file__), exchange.controls(frames)
     (_, every), (_, fall), (_, rise) = COLUMNS
-    tex.write_tabular([("", table(frames, cryptos, every, score))], f"{name}_full_slide", group=group,
-                      vlines=True)
+    tex.write_tabular([("", table(frames, cryptos, every, score, shaded=("usdt",)))], f"{name}_full_slide",
+                      group=group, vlines=True)
     tex.write_tabular([("Panel A. After a fall", table(frames, cryptos, fall, score)),
                        ("Panel B. After a rise", table(frames, cryptos, rise, score))],
                       f"{name}_lags_slide", group=group, header_once=True, vlines=True)

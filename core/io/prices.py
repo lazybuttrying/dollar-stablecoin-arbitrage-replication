@@ -91,9 +91,11 @@ def fx_prints(currency: str = "KRW") -> pd.Series:
 
 
 @functools.lru_cache(maxsize=1)
-def fx_hourly() -> pd.Series:
-    """USD/KRW hourly, forward-filled across the weekend close (the lake's `fx_hourly`)."""
-    return _series("select ts, close from lake.fx_hourly where currency = 'KRW'")
+def fx_hourly(currency: str = "KRW") -> pd.Series:
+    """USD/`currency` hourly, forward-filled across the weekend close (the lake's `fx_hourly`)."""
+    if not re.fullmatch(r"[A-Z]{3}", currency):
+        raise ValueError(f"no currency code {currency!r}")
+    return _series(f"select ts, close from lake.fx_hourly where currency = '{currency}'")
 
 
 def close_daily(crypto: str) -> pd.Series:

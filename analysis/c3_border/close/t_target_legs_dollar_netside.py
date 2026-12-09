@@ -9,6 +9,7 @@ hours kept.
 -> output/tables/c3_border/close/t_target_legs_dollar_netside_slide (every book, six columns),
    t_target_legs_dollar_netside_books_slide (Upbit and Coinbase USDT/USD, every bin and the lagged
    change's two signs, for papers_dollar's 5.1),
+   t_target_legs_dollar_netside_books_side_slide (the same two books side by side, the deck's A3),
    t_target_legs_dollar_netside_upbit_coinbase_slide (Upbit and Coinbase USDT/USD, NetIn alone, every
    bin and the lagged change's two signs),
    t_target_legs_dollar_netside_max_slide (MAX, as those, NetIn in USDT),
@@ -143,19 +144,21 @@ def panels_of(frames: dict[str, pd.DataFrame], titles: dict[str, str], books: tu
 
 
 def side_by_side(frames: dict[str, pd.DataFrame], titles: dict[str, str],
-                 books: tuple[str, ...], standardize: bool = True) -> list[tuple[str, pd.DataFrame]]:
-    """Each book's NetIn alone on every bin and the lagged change's two signs, under its title, the
-    books beside each other and their columns numbered on; a book with no NetIn left out."""
+                 books: tuple[str, ...], legs: tuple[tuple[str, str], ...] = (NIN,),
+                 standardize: bool = True) -> list[tuple[str, pd.DataFrame]]:
+    """Each book's `legs` in one fit on every bin and the lagged change's two signs, under its title,
+    the books beside each other and their columns numbered on; a book missing a leg left out."""
     parts = []
-    for i, book in enumerate(book for book in books if NIN[1] in frames[book]):
+    for i, book in enumerate(book for book in books if all(key in frames[book] for _, key in legs)):
         columns = tuple((rf"\makecell{{({1 + i * len(LAGS) + k}) \\ {head}}}", sample)
                         for k, (head, sample) in enumerate(LAGS))
-        part = table(frames[book], None, (NIN,), columns, standardize)
+        part = table(frames[book], None, legs, columns, standardize)
         parts.append(part.set_axis(pd.MultiIndex.from_tuples(
             [(titles[book], head) for _, head in part.columns]), axis=1))
-    rows = [NIN[0], *(name for name, _ in CONTROLS), target.N_ROW, target.R2_ROW]
+    rows = [*(label for label, _ in legs), *(name for name, _ in CONTROLS), target.N_ROW, target.R2_ROW]
     body = pd.concat(parts, axis=1).reindex(rows).fillna("")
-    return tex.shade_significant([("", body[(body != "").any(axis=1)])], frozenset({NIN[0]}))
+    return tex.shade_significant([("", body[(body != "").any(axis=1)])],
+                                 frozenset(label for label, _ in legs))
 
 
 if __name__ == "__main__":
@@ -166,6 +169,9 @@ if __name__ == "__main__":
                       "t_target_legs_dollar_netside_slide", group=group, header_once=True)
     tex.write_tabular(panels_of(frames, titles, SLIDE, BOOK_COLUMNS, standardize=False),
                       "t_target_legs_dollar_netside_books_slide", group=group, header_once=True)
+    # The deck's Table A3 sets the two books side by side (user, 2026-12-08); the paper's stacks them.
+    tex.write_tabular(side_by_side(frames, titles, SLIDE, (LEG, NIN), standardize=False),
+                      "t_target_legs_dollar_netside_books_side_slide", group=group)
     tex.write_tabular(side_by_side(frames, titles, SLIDE, standardize=False),
                       "t_target_legs_dollar_netside_upbit_coinbase_slide", group=group)
     # MAX's table is H3's appendix, so in USDT as the exchange table.
